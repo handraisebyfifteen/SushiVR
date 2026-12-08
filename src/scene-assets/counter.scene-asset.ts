@@ -40,6 +40,7 @@ import {
 } from '../layout.js';
 import { mergeBoxes, mergeGeometries } from './lib/batch.js';
 
+import { seg, seg2 } from './lib/detail.js';
 /**
  * Sushi bar front: the chef's counter and everything on it, built from
  * primitives only (no external models). All sizes are meters. Each factory
@@ -320,11 +321,11 @@ export function createKnife(): Group {
   const shinogi = box(0.262, 0.0007, 0.0012, lacquer, 'Shinogi');
   shinogi.position.set(0.079, 0.0183, 0.0066);
   root.add(bevel, shinogi);
-  const handle = new Mesh(new CylinderGeometry(0.011, 0.013, 0.13, 10, 1), lightWood);
+  const handle = new Mesh(new CylinderGeometry(0.011, 0.013, 0.13, seg(10), 1), lightWood);
   handle.name = 'Handle';
   handle.rotation.z = Math.PI / 2;
   handle.position.set(-0.125, 0.014, 0);
-  const bolster = new Mesh(new CylinderGeometry(0.012, 0.012, 0.012, 10, 1), lacquer);
+  const bolster = new Mesh(new CylinderGeometry(0.012, 0.012, 0.012, seg(10), 1), lacquer);
   bolster.name = 'Bolster';
   bolster.rotation.z = Math.PI / 2;
   bolster.position.set(-0.062, 0.014, 0);
@@ -375,7 +376,7 @@ export function createKnifeHolder(): Group {
   const stickLength = 0.33;
   const baseZ = -L / 2 + t + 0.012;
   for (const [i, [x, leanDeg]] of ([[-0.014, -3], [0.012, -2.5]] as const).entries()) {
-    const stick = new Mesh(new CylinderGeometry(0.003, 0.0038, stickLength, 8, 1), bamboo);
+    const stick = new Mesh(new CylinderGeometry(0.003, 0.0038, stickLength, seg(8), 1), bamboo);
     stick.name = `Chopstick${i + 1}`;
     const lean = (leanDeg * Math.PI) / 180;
     stick.rotation.x = lean;
@@ -413,10 +414,10 @@ export function createWetCloth(): Group {
 export function createTezuBowl(): Group {
   const root = new Group();
   root.name = 'TezuBowl';
-  const bowl = new Mesh(new CylinderGeometry(0.06, 0.045, 0.05, 20, 1), ceramic);
+  const bowl = new Mesh(new CylinderGeometry(0.06, 0.045, 0.05, seg(20), 1), ceramic);
   bowl.name = 'Bowl';
   bowl.position.y = 0.025;
-  const surface = new Mesh(new CylinderGeometry(0.052, 0.052, 0.004, 20, 1), water);
+  const surface = new Mesh(new CylinderGeometry(0.052, 0.052, 0.004, seg(20), 1), water);
   surface.name = 'Water';
   surface.position.y = 0.042;
   root.add(bowl, surface);
@@ -427,10 +428,10 @@ export function createTezuBowl(): Group {
 export function createWasabiDish(): Group {
   const root = new Group();
   root.name = 'WasabiDish';
-  const dish = new Mesh(new CylinderGeometry(0.045, 0.04, 0.015, 20, 1), lacquer);
+  const dish = new Mesh(new CylinderGeometry(0.045, 0.04, 0.015, seg(20), 1), lacquer);
   dish.name = 'Dish';
   dish.position.y = 0.0075;
-  const mound = new Mesh(new SphereGeometry(0.025, 14, 10), wasabi);
+  const mound = new Mesh(new SphereGeometry(0.025, seg2(14), seg2(10)), wasabi);
   mound.name = 'Wasabi';
   mound.scale.set(1, 0.6, 1);
   mound.position.y = 0.015;
@@ -562,7 +563,7 @@ export function createMakisu(): Group {
   const root = new Group();
   root.name = 'Makisu';
   const slats: Array<[BufferGeometry, Matrix4]> = [];
-  const slat = new CylinderGeometry(0.0036, 0.0036, MAKISU_WIDTH, 6, 1).rotateZ(Math.PI / 2);
+  const slat = new CylinderGeometry(0.0036, 0.0036, MAKISU_WIDTH, seg(6), 1).rotateZ(Math.PI / 2);
   const count = 24;
   for (let i = 0; i < count; i++) {
     const z = -MAKISU_DEPTH / 2 + ((i + 0.5) * MAKISU_DEPTH) / count;
@@ -576,7 +577,7 @@ export function createMakisu(): Group {
   );
   strings.name = 'Strings';
   open.add(strings);
-  const rolled = new Mesh(new CylinderGeometry(0.019, 0.019, MAKISU_WIDTH, 16, 1).rotateX(Math.PI / 2), bamboo);
+  const rolled = new Mesh(new CylinderGeometry(0.019, 0.019, MAKISU_WIDTH, seg(16), 1).rotateX(Math.PI / 2), bamboo);
   rolled.name = 'Rolled';
   rolled.position.set(-0.25, 0.019, 0);
   root.add(open, rolled);
@@ -602,16 +603,16 @@ export function createRiceTub(standHeight = RICE_TUB_TOP - 0.12): Group {
   const m = (x: number, y: number, z: number, rx = 0) => new Matrix4().makeRotationX(rx).setPosition(x, y, z);
   const tub = new Mesh(
     mergeGeometries([
-      [new CylinderGeometry(R, R - 0.01, 0.12, 24, 1, false), m(0, -0.06, 0)],
-      [new CylinderGeometry(R, R, 0.05, 24, 1, true), m(0, 0.025, 0)],
+      [new CylinderGeometry(R, R - 0.01, 0.12, seg(24), 1, false), m(0, -0.06, 0)],
+      [new CylinderGeometry(R, R, 0.05, seg(24), 1, true), m(0, 0.025, 0)],
     ]),
     tubWood,
   );
   tub.name = 'Tub';
-  const rice = new Mesh(new CylinderGeometry(R - 0.008, R - 0.008, 0.01, 24, 1), riceWhite);
+  const rice = new Mesh(new CylinderGeometry(R - 0.008, R - 0.008, 0.01, seg(24), 1), riceWhite);
   rice.name = 'Rice';
   rice.position.y = 0.005;
-  const hoop = new TorusGeometry(R + 0.003, 0.005, 6, 32);
+  const hoop = new TorusGeometry(R + 0.003, 0.005, seg2(6), seg2(32));
   const hoops = new Mesh(mergeGeometries([[hoop, m(0, -0.09, 0, Math.PI / 2)], [hoop, m(0, 0.03, 0, Math.PI / 2)]]), copper);
   hoops.name = 'Hoops';
   const stand = box(0.34, standHeight, 0.34, darkWood, 'Stand');
@@ -621,7 +622,7 @@ export function createRiceTub(standHeight = RICE_TUB_TOP - 0.12): Group {
   lid.name = 'Lid';
   const lidBody = new Mesh(
     mergeGeometries([
-      [new CylinderGeometry(R + 0.012, R + 0.012, 0.018, 24, 1), m(0, 0.059, 0)],
+      [new CylinderGeometry(R + 0.012, R + 0.012, 0.018, seg(24), 1), m(0, 0.059, 0)],
       [new BoxGeometry(0.2, 0.018, 0.03), m(0, 0.077, 0)],
     ]),
     tubWood,

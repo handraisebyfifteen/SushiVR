@@ -1,6 +1,7 @@
 import { CylinderGeometry, DoubleSide, Group, Matrix4, Mesh, MeshStandardMaterial, TorusGeometry } from '@iwsdk/core';
 import { mergeBoxes, mergeGeometries } from './lib/batch.js';
 
+import { seg, seg2 } from './lib/detail.js';
 /**
  * The tea things (お茶) of the office corner, and the cup itself. A sushi
  * bar's tea (あがり) is powdered green tea (粉茶) in a tall cup, hot water
@@ -22,10 +23,10 @@ export const YUNOMI_RIM = 0.042;
 export const YUNOMI_FOOT = 0.035;
 export const YUNOMI_HEIGHT = 0.105;
 
-const cupWall = new CylinderGeometry(YUNOMI_RIM, YUNOMI_FOOT, YUNOMI_HEIGHT, 24, 1, true).translate(0, YUNOMI_HEIGHT / 2, 0);
-const cupFloor = new CylinderGeometry(YUNOMI_FOOT, YUNOMI_FOOT, 0.008, 24).translate(0, 0.004, 0);
-const cupBand = new CylinderGeometry(0.0405, 0.0395, 0.016, 24, 1, true).translate(0, YUNOMI_HEIGHT * 0.68, 0);
-const teaSurface = new CylinderGeometry(0.039, 0.039, 0.002, 24).translate(0, YUNOMI_HEIGHT - 0.02, 0);
+const cupWall = new CylinderGeometry(YUNOMI_RIM, YUNOMI_FOOT, YUNOMI_HEIGHT, seg(24), 1, true).translate(0, YUNOMI_HEIGHT / 2, 0);
+const cupFloor = new CylinderGeometry(YUNOMI_FOOT, YUNOMI_FOOT, 0.008, seg(24)).translate(0, 0.004, 0);
+const cupBand = new CylinderGeometry(0.0405, 0.0395, 0.016, seg(24), 1, true).translate(0, YUNOMI_HEIGHT * 0.68, 0);
+const teaSurface = new CylinderGeometry(0.039, 0.039, 0.002, seg(24)).translate(0, YUNOMI_HEIGHT - 0.02, 0);
 
 /**
  * One cup, its foot at the origin; with tea in it (a green surface just
@@ -76,21 +77,21 @@ export function createTeaStation(): Group {
   const urn = new Group();
   urn.name = 'TeaUrn';
   urn.position.set(-0.06, H, -0.13);
-  const body = new Mesh(new CylinderGeometry(0.085, 0.09, 0.22, 28).translate(0, 0.11, 0), urnBody);
+  const body = new Mesh(new CylinderGeometry(0.085, 0.09, 0.22, seg(28)).translate(0, 0.11, 0), urnBody);
   body.name = 'UrnBody';
   const top = new Mesh(mergeGeometries([
-    [new CylinderGeometry(0.075, 0.086, 0.04, 28), new Matrix4().makeTranslation(0, 0.24, 0)],
-    [new CylinderGeometry(0.028, 0.028, 0.012, 20), new Matrix4().makeTranslation(0, 0.265, 0)],
-    [new TorusGeometry(0.06, 0.008, 8, 20, Math.PI), new Matrix4().makeTranslation(0, 0.255, 0)],
+    [new CylinderGeometry(0.075, 0.086, 0.04, seg(28)), new Matrix4().makeTranslation(0, 0.24, 0)],
+    [new CylinderGeometry(0.028, 0.028, 0.012, seg(20)), new Matrix4().makeTranslation(0, 0.265, 0)],
+    [new TorusGeometry(0.06, 0.008, seg2(8), seg2(20), Math.PI), new Matrix4().makeTranslation(0, 0.255, 0)],
     [mergeBoxes([{ w: 0.03, h: 0.025, d: 0.05, x: 0, y: 0.17, z: -0.095 }]), new Matrix4()],
   ]), urnTop);
   top.name = 'UrnLid';
   urn.add(body, top);
 
   // The powdered tea in its can, and two cups stacked, at the front.
-  const can = new Mesh(new CylinderGeometry(0.034, 0.034, 0.1, 20).translate(0.095, H + 0.05, -0.235), canGreen);
+  const can = new Mesh(new CylinderGeometry(0.034, 0.034, 0.1, seg(20)).translate(0.095, H + 0.05, -0.235), canGreen);
   can.name = 'TeaCan';
-  const lid = new Mesh(new CylinderGeometry(0.035, 0.035, 0.016, 20).translate(0.095, H + 0.108, -0.235), canLid);
+  const lid = new Mesh(new CylinderGeometry(0.035, 0.035, 0.016, seg(20)).translate(0.095, H + 0.108, -0.235), canLid);
   lid.name = 'TeaCanLid';
   const stack = new Group();
   stack.name = 'CupStack';

@@ -17,6 +17,7 @@ import { bevelBox, LoftSurface, type TubeSection } from './hardsurface.js';
 import { makeNetaMaterial, type NetaMaterial, NetaPattern } from './neta-material.js';
 import { flat, paint, patterned, seeded, taperedTube, weld } from './neta-paint.js';
 
+import { DETAIL, seg, seg2 } from './detail.js';
 /**
  * How every neta looks, built from its look values in src/menu.ts. The
  * shapes carry few triangles; the neta material (neta-material.ts) paints
@@ -48,7 +49,7 @@ const SAKU_PATTERN: Partial<Record<Pattern, number>> = {
 
 /** A box with softly rounded edges, exactly L x H x W, from x = 0, y = 0, centred in z. */
 export function roundedBlock(L: number, H: number, W: number, r: number): BufferGeometry {
-  const g = bevelBox(L, H, W, r, r, 2);
+  const g = bevelBox(L, H, W, r, r, seg2(2), Math.max(1, Math.round(Math.sqrt(DETAIL))));
   g.computeBoundingBox();
   const b = g.boundingBox!;
   g.translate(-(b.min.x + b.max.x) / 2, -(b.min.y + b.max.y) / 2, -(b.min.z + b.max.z) / 2);
@@ -60,11 +61,136 @@ export function roundedBlock(L: number, H: number, W: number, r: number): Buffer
 
 // ---------------------------------------------------------------- blocks
 
+/**
+ * How a fish's saku departs from a plain block, so the fish it came from
+ * shows. t runs 0..1 along the saku from its head end (cut first: the
+ * user's shop) to its tail (never served: the staff's meal); s runs -1..1
+ * across it (+1 the skin side).
+ */
+interface SakuForm {
+  /** Height at its thickest (m). */
+  H: number;
+  /** Width and height along the saku, as fractions of the full ones. */
+  width: (t: number) => number;
+  height: (t: number) => number;
+  /** -1: the inner cut stays straight and the skin side closes in; 0: both sides close in on the middle. */
+  anchor: -1 | 0;
+  /** How far the top falls across the saku, as a fraction of the height there. */
+  top: (s: number) => number;
+  /** Squareness of the cross-section (2 an oval, higher a rounded box). */
+  power: number;
+}
+
+/** A quarter of a round fish (節): the cut along the backbone straight, the skin side curving in to the tail, thinner toward the skin. */
+const quarterForm = (H: number, fall: number): SakuForm => ({
+  H,
+  width: (u) => 1 - 0.42 * u ** 1.6,
+  height: (u) => 1 - 0.2 * u ** 1.5,
+  anchor: -1,
+  top: (s) => 1 - fall * Math.max(0, s) ** 2,
+  power: 4,
+});
+
+/**
+ * The mid-sized and small fish; the rest (the tuna, cut from a big block)
+ * stay plain blocks. Each keeps the block's axes and its skin side, so the
+ * saku patterns of the neta material still fall where they should.
+ */
+const SAKU_FORMS: Partial<Record<NetaId, SakuForm>> = {
+  StripedJack: quarterForm(0.028, 0.2),
+  Yellowtail: quarterForm(0.028, 0.2),
+  Bonito: quarterForm(0.03, 0.25),
+  BonitoBelly: quarterForm(0.024, 0.3),
+  // A flounder's fillet (five-piece filleting): wide, flat and thin, thinning to the fin side.
+  Flounder: { H: 0.015, width: (u) => 1 - 0.45 * u ** 1.8, height: (u) => 1 - 0.3 * u ** 1.5, anchor: -1, top: (s) => 1 - 0.45 * Math.max(0, s) ** 2, power: 3.2 },
+  // The fin muscle: a thin narrow strip, closing at both ends.
+  Engawa: { H: 0.009, width: (u) => 0.55 + 0.45 * Math.sin(Math.PI * (0.15 + 0.7 * u)), height: () => 1, anchor: 0, top: (s) => 1 - 0.3 * s * s, power: 2.6 },
+  // Cured mackerel: a half fillet skin up, the outline of the fish, thickest along the backbone.
+  CuredMackerel: { H: 0.02, width: (u) => 0.3 + 0.7 * Math.sin(Math.PI * (0.3 + 0.7 * u)), height: (u) => 1 - 0.45 * u ** 1.4, anchor: 0, top: (s) => 1 - 0.5 * s * s, power: 2.6 },
+};
+
+/** The tail's share of a fish's saku that is never cut for a customer. */
+const SAKU_TAIL = 0.15;
+
+export interface SakuLay {
+  /** The head end at x = 0 instead of x = L (the case's: head at L, the cut end). */
+  headAtStart?: boolean;
+  /** The side that stays straight: -1 (-Z, the skin side at +Z: the case's) or 1. */
+  straight?: 1 | -1;
+  /** Only this share of the length from x = 0, stretched over the whole of it: the body's x scale then shows it true. */
+  upTo?: number;
+  /** Close in by as much as a saku this wide would (a skin under a narrower saku; 0: no closing in, a strip along the straight side). */
+  taperWidth?: number;
+}
+
+/** A fish's saku in the block's place: x 0..L, its bottom on y = 0, within z ±W/2, its ends rounded off. */
+function fishSaku(L: number, H: number, W: number, f: SakuForm, lay: SakuLay = {}): BufferGeometry {
+  const r = 0.003;
+  const n = seg2(10);
+  const straight = lay.straight ?? -1;
+  const share = lay.upTo ?? 1;
+  const end = L * share;
+  const fromHead = (x: number) => Math.min(1, Math.max(0, lay.headAtStart ? x / L : 1 - x / L));
+  const width = (t: number) => (lay.taperWidth === undefined ? f.width(t) : 1 - ((1 - f.width(t)) * lay.taperWidth) / W);
+  const centre = (t: number) => (-f.anchor * straight * W * (1 - width(t))) / 2;
+  const sections: TubeSection[] = [];
+  const alongs: number[] = [];
+  for (let i = 0; i <= n; i++) {
+    const x = (end * i) / n;
+    const t = fromHead(x);
+    const fromEnd = Math.min(x, end - x);
+    const round = fromEnd >= r ? 1 : Math.max(0.6, Math.sqrt(1 - ((r - fromEnd) / r) ** 2));
+    const h = (H * f.height(t) * round) / 2;
+    // The loft sweeps along its z and is then turned onto x: its x is the saku's -z.
+    sections.push({ z: x, halfW: (W / 2) * width(t) * round, hUp: h, hDown: h, cx: -centre(t), cy: h, power: f.power });
+    alongs.push(x);
+  }
+  const g = LoftSurface.tube(sections).build(alongs, seg2(14), true).rotateY(Math.PI / 2);
+  const pos = g.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) {
+    const t = fromHead(pos.getX(i));
+    const s = Math.min(1, Math.max(-1, (pos.getZ(i) - centre(t)) / ((W / 2) * width(t))));
+    pos.setY(i, pos.getY(i) * f.top(-straight * s));
+    pos.setX(i, pos.getX(i) / share);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** A fish's saku as the morning prep lays it out (any size), or null for a neta that stays a plain block. */
+export function fishSakuGeometry(id: NetaId, L: number, H: number, W: number, lay: SakuLay = {}): BufferGeometry | null {
+  const form = SAKU_FORMS[id];
+  return form ? patterned(fishSaku(L, H, W, form, lay)) : null;
+}
+
+const remaining = new Map<string, { geometry: BufferGeometry; share: number }>();
+
+/**
+ * A fish's saku in the case with `left` of its `stock` slices still on it:
+ * cut away from the head end, its tail kept to the last. `share` is the x
+ * scale of the case item's Body that shows the geometry true (and what the
+ * board measures the saku by). Null for a plain block, which just shortens.
+ */
+export function sakuRemaining(id: NetaId, left: number, stock: number): { geometry: BufferGeometry; share: number } | null {
+  const form = SAKU_FORMS[id];
+  if (!form || NETA[id].look.shape !== 'saku') return null;
+  const key = `${id}:${left}/${stock}`;
+  let cut = remaining.get(key);
+  if (!cut) {
+    const share = SAKU_TAIL + (1 - SAKU_TAIL) * Math.min(1, Math.max(0, left / stock));
+    const whole = share === 1;
+    cut = { geometry: whole ? caseLook(id).geometry : patterned(fishSaku(SAKU_LENGTH, form.H, NETA[id].look.width - 0.006, form, { upTo: share })), share };
+    remaining.set(key, cut);
+  }
+  return cut;
+}
+
 function sakuBody(id: NetaId): { geometry: BufferGeometry; pattern: number; dims: Dims } {
   const W = NETA[id].look.width - 0.006;
-  const H = 0.028;
+  const form = SAKU_FORMS[id];
+  const H = form ? form.H : 0.028;
   return {
-    geometry: patterned(roundedBlock(SAKU_LENGTH, H, W, 0.003)),
+    geometry: patterned(form ? fishSaku(SAKU_LENGTH, H, W, form) : roundedBlock(SAKU_LENGTH, H, W, 0.003)),
     pattern: SAKU_PATTERN[NETA[id].look.pattern] ?? NetaPattern.SakuPlain,
     dims: [SAKU_LENGTH, H, W],
   };
@@ -88,7 +214,7 @@ function tentacleBody(): { geometry: BufferGeometry; pattern: number; dims: Dims
     radii.push(r);
   }
   const parts: Array<BufferGeometry | [BufferGeometry, Matrix4]> = [patterned(taperedTube(path, radii, 12, 0.75))];
-  const sucker = flat(new SphereGeometry(0.0042, 6, 4), '#E9C9C0');
+  const sucker = flat(new SphereGeometry(0.0042, seg2(6), seg2(4)), '#E9C9C0');
   for (let i = 0; i < 9; i++) {
     const k = Math.round((0.06 + i * 0.1) * steps);
     const r = radii[k];
@@ -102,7 +228,7 @@ function tentacleBody(): { geometry: BufferGeometry; pattern: number; dims: Dims
 function shellBody(id: NetaId): { geometry: BufferGeometry; pattern: number; dims: Dims } {
   const L = 0.095;
   const W = NETA[id].look.width - 0.006;
-  const g = new SphereGeometry(1, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+  const g = new SphereGeometry(1, seg2(28), seg2(10), 0, Math.PI * 2, 0, Math.PI / 2);
   g.scale(L / 2, 0.024, W / 2);
   g.translate(L / 2, 0, 0);
   return { geometry: patterned(g), pattern: NetaPattern.Abalone, dims: [L, 0.024, W] };
@@ -131,17 +257,17 @@ function shape(g: BufferGeometry, length: number, taper: number, bend: number): 
 }
 
 function filletPiece(id: NetaId): BufferGeometry {
-  return patterned(shape(new BoxGeometry(0.028, 0.006, 0.072, 3, 1, 10), 0.072, 0.4, 0.003));
+  return patterned(shape(new BoxGeometry(0.028, 0.006, 0.072, seg2(3), 1, seg2(10)), 0.072, 0.4, 0.003));
 }
 
 function prawnPiece(id: NetaId): BufferGeometry {
   const L = 0.062;
-  const tail = paint(new BoxGeometry(0.02, 0.003, 0.014, 3, 1, 2), (p, _n, out) => {
+  const tail = paint(new BoxGeometry(0.02, 0.003, 0.014, seg2(3), 1, seg2(2)), (p, _n, out) => {
     out.set(NETA[id].look.color2);
     if (p.z > 0.004) out.multiplyScalar(0.6);
   });
   return weld([
-    patterned(shape(new BoxGeometry(0.034, 0.005, L, 3, 1, 10), L, 0.45, 0.002)),
+    patterned(shape(new BoxGeometry(0.034, 0.005, L, seg2(3), 1, seg2(10)), L, 0.45, 0.002)),
     [tail, new Matrix4().makeTranslation(0, 0.001, L / 2 + 0.005)],
   ]);
 }
@@ -155,7 +281,7 @@ function wholePrawnPiece(): BufferGeometry {
     path.push(new Vector3(Math.sin(t * 2.2) * 0.009, 0.0075 + 0.002 * Math.sin(t * Math.PI), -0.034 + t * 0.064));
     radii.push(t < 0.3 ? 0.0085 : 0.0085 - 0.005 * ((t - 0.3) / 0.7));
   }
-  const tail = flat(new SphereGeometry(1, 8, 4).scale(0.009, 0.0016, 0.008), '#4A6075');
+  const tail = flat(new SphereGeometry(1, seg2(8), seg2(4)).scale(0.009, 0.0016, 0.008), '#4A6075');
   return weld([patterned(taperedTube(path, radii, 10, 0.85)), [tail, new Matrix4().makeTranslation(Math.sin(2.2) * 0.009, 0.004, 0.034)]]);
 }
 
@@ -168,16 +294,16 @@ function shrimpPiece(): BufferGeometry {
     path.push(new Vector3(Math.sin(t * Math.PI) * 0.006, r * 0.65, -0.027 + t * 0.054));
     radii.push(r);
   }
-  const tail = flat(new SphereGeometry(1, 6, 4).scale(0.005, 0.0015, 0.004), '#D8432D');
+  const tail = flat(new SphereGeometry(1, seg2(6), seg2(4)).scale(0.005, 0.0015, 0.004), '#D8432D');
   return weld([patterned(taperedTube(path, radii, 8, 0.65)), [tail, new Matrix4().makeTranslation(0, 0.002, 0.03)]]);
 }
 
 function scallopPiece(): BufferGeometry {
-  return patterned(new SphereGeometry(1, 16, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.017, 0.009, 0.015));
+  return patterned(new SphereGeometry(1, seg2(16), seg2(5), 0, Math.PI * 2, 0, Math.PI / 2).scale(0.017, 0.009, 0.015));
 }
 
 function tonguePiece(): BufferGeometry {
-  return patterned(shape(new BoxGeometry(0.03, 0.005, 0.058, 3, 1, 10), 0.058, 0.55, 0.003));
+  return patterned(shape(new BoxGeometry(0.03, 0.005, 0.058, seg2(3), 1, seg2(10)), 0.058, 0.55, 0.003));
 }
 
 /** Squid legs (geso), opened flat: four legs side by side, suckers underneath, joined at the head end. */
@@ -194,7 +320,7 @@ function gesoPiece(): BufferGeometry {
     }
     parts.push(flat(taperedTube(path, radii, 6, 0.6), i % 2 ? '#EADFD3' : '#E4D6C9'));
   }
-  const sucker = flat(new SphereGeometry(0.0011, 4, 3), '#C99C8C');
+  const sucker = flat(new SphereGeometry(0.0011, seg2(4), seg2(3)), '#C99C8C');
   for (let i = 0; i < 4; i++) {
     for (let k = 1; k < 7; k++) {
       parts.push([sucker, new Matrix4().makeTranslation((i - 1.5) * 0.0062 * (1 + (0.5 * k) / 7), 0.0006, -0.026 + (k / 7) * 0.054)]);
@@ -204,7 +330,7 @@ function gesoPiece(): BufferGeometry {
 }
 
 function eelPiece(): BufferGeometry {
-  return patterned(shape(new BoxGeometry(0.034, 0.008, 0.085, 2, 1, 8), 0.085, 0.25, 0.003));
+  return patterned(shape(new BoxGeometry(0.034, 0.008, 0.085, seg2(2), 1, seg2(8)), 0.085, 0.25, 0.003));
 }
 
 /** One halved, seasoned fried-tofu pouch lying flat, as they are stacked in the case. */
@@ -222,7 +348,7 @@ export function inariShapes(): { open: BufferGeometry; plump: BufferGeometry; ri
   return {
     open: pillow(0.019, 0.0045, 0.03, 0.7),
     plump: pillow(0.019, 0.0135, 0.031, 0.5),
-    rice: paint(new SphereGeometry(1, 12, 8).scale(0.0145, 0.0095, 0.003), (_p, _n, out) => out.set('#F6F2EA')).translate(0, 0.0125, 0.03),
+    rice: paint(new SphereGeometry(1, seg2(12), seg2(8)).scale(0.0145, 0.0095, 0.003), (_p, _n, out) => out.set('#F6F2EA')).translate(0, 0.0125, 0.03),
     // The mouth folded under at the +Z end: a soft lip of pouch.
     fold: pillow(0.0175, 0.011, 0.0045, 0.6).translate(0, 0.001, 0.029),
   };
@@ -234,7 +360,7 @@ export function inariShapes(): { open: BufferGeometry; plump: BufferGeometry; ri
  * bottom and the gentle wrinkles of simmered fried tofu.
  */
 function pillow(hx: number, hy: number, hz: number, squareness: number): BufferGeometry {
-  const g = new SphereGeometry(1, 28, 18);
+  const g = new SphereGeometry(1, seg2(28), seg2(18));
   const pos = g.getAttribute('position');
   const e = 0.35 + 0.65 * squareness;
   const v = new Vector3();
@@ -272,7 +398,7 @@ function uniLobe(): BufferGeometry {
 }
 
 function roeBead(): BufferGeometry {
-  return patterned(new SphereGeometry(0.003, 8, 6).translate(0, 0.003, 0));
+  return patterned(new SphereGeometry(0.003, seg2(8), seg2(6)).translate(0, 0.003, 0));
 }
 
 function stickPiece(): BufferGeometry {
@@ -283,7 +409,7 @@ function stickPiece(): BufferGeometry {
 function ribbonBundle(id: NetaId): BufferGeometry {
   const parts: BufferGeometry[] = [];
   for (let k = 0; k < 3; k++) {
-    const g = new BoxGeometry(0.011, 0.0016, 0.115, 1, 1, 14);
+    const g = new BoxGeometry(0.011, 0.0016, 0.115, seg2(1), 1, seg2(14));
     const pos = g.getAttribute('position');
     for (let i = 0; i < pos.count; i++) {
       pos.setY(i, pos.getY(i) + 0.0012 + k * 0.0021 + 0.0012 * Math.sin(pos.getZ(i) * 110 + k * 2));
@@ -300,12 +426,12 @@ function ribbonBundle(id: NetaId): BufferGeometry {
 }
 
 function pasteDab(id: NetaId): BufferGeometry {
-  return flat(new SphereGeometry(1, 10, 5).scale(0.0062, 0.003, 0.0062).translate(0, 0.0072, 0), NETA[id].look.color);
+  return flat(new SphereGeometry(1, seg2(10), seg2(5)).scale(0.0062, 0.003, 0.0062).translate(0, 0.0072, 0), NETA[id].look.color);
 }
 
 /** Shiso: a serrated leaf, slightly cupped. */
 function leafPiece(): BufferGeometry {
-  const g = new BoxGeometry(0.042, 0.0012, 0.062, 6, 1, 10);
+  const g = new BoxGeometry(0.042, 0.0012, 0.062, seg2(6), 1, seg2(10));
   const pos = g.getAttribute('position');
   for (let i = 0; i < pos.count; i++) {
     const t = pos.getZ(i) / 0.031;
@@ -393,7 +519,7 @@ function roeBowl(): BufferGeometry {
     [0.0, 0.0], [0.009, 0.0], [0.0095, 0.0028], [0.0125, 0.004], [0.02, 0.0095], [0.0262, 0.0175], [0.0278, 0.0215],
     [0.0272, ROE_BOWL_TOP], [0.0258, 0.0212], [0.0195, 0.013], [0.011, 0.0068], [0.0, 0.006],
   ].map(([r, y]) => new Vector2(r, y));
-  const g = new LatheGeometry(profile, 32);
+  const g = new LatheGeometry(profile, seg(32));
   g.computeVertexNormals();
   return patterned(g).translate(0, 0, ROE_BOWL_Z);
 }
@@ -405,7 +531,7 @@ function roeBowl(): BufferGeometry {
 export function toolGeometry(id: NetaId): BufferGeometry | null {
   const wood = '#D8B98A';
   if (id === 'Uni') {
-    const blade = new BoxGeometry(0.018, 0.0018, 0.034, 2, 1, 4);
+    const blade = new BoxGeometry(0.018, 0.0018, 0.034, seg2(2), 1, seg2(4));
     const pos = blade.getAttribute('position');
     for (let i = 0; i < pos.count; i++) {
       // Narrower toward the handle.
@@ -419,7 +545,7 @@ export function toolGeometry(id: NetaId): BufferGeometry | null {
     ]);
   }
   if (id === 'Ikura') {
-    const bowl = new SphereGeometry(1, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(0.012, 0.0055, 0.0095);
+    const bowl = new SphereGeometry(1, seg2(12), seg2(6), 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(0.012, 0.0055, 0.0095);
     return weld([
       flat(bowl, wood),
       [flat(new BoxGeometry(0.005, 0.003, 0.05), '#C9A56B'), new Matrix4().makeTranslation(0, 0.002, 0.034)],
@@ -429,7 +555,7 @@ export function toolGeometry(id: NetaId): BufferGeometry | null {
 }
 
 function plumDish(id: NetaId): BufferGeometry {
-  return flat(new CylinderGeometry(0.02, 0.017, 0.007, 18), NETA[id].look.color2).translate(0, 0.0035, -0.025);
+  return flat(new CylinderGeometry(0.02, 0.017, 0.007, seg(18)), NETA[id].look.color2).translate(0, 0.0035, -0.025);
 }
 
 // ---------------------------------------------------------------- arrangements
@@ -654,7 +780,7 @@ export function makiMaterial(fillings: readonly NetaId[], thick = false): NetaMa
 
 /** A roll segment: a unit length along X (scale x to the length), of this radius (a hosomaki's by default), capped. */
 export function makiSegmentGeometry(radius = MAKI_RADIUS): BufferGeometry {
-  return patterned(new CylinderGeometry(radius, radius, 1, 24, 1).rotateZ(Math.PI / 2));
+  return patterned(new CylinderGeometry(radius, radius, 1, seg(24), 1).rotateZ(Math.PI / 2));
 }
 
 /** A filling as it is laid on the rice, along X: sticks and ribbons end to end, a line of plum paste, two shiso leaves. */
@@ -735,7 +861,7 @@ const SLICE_THICK = 0.006;
  */
 function sliceSlab(L: number, th: number, W: number): BufferGeometry {
   const r = 0.003;
-  const n = 24;
+  const n = seg2(24);
   const sections: TubeSection[] = [];
   const alongs: number[] = [];
   for (let i = 0; i <= n; i++) {
@@ -746,7 +872,7 @@ function sliceSlab(L: number, th: number, W: number): BufferGeometry {
     sections.push({ z, halfW: (W / 2) * (0.9 + 0.1 * end), hUp: (thick / 2) * end, hDown: (thick / 2) * end, cy: thick / 2, power: 3.2 });
     alongs.push(z);
   }
-  return LoftSurface.tube(sections).build(alongs, 20, true).rotateY(Math.PI / 2);
+  return LoftSurface.tube(sections).build(alongs, seg2(20), true).rotateY(Math.PI / 2);
 }
 
 /** What a nigiri's topping looks like for this neta (case pieces are their own topping). */
@@ -776,7 +902,7 @@ export function sliceLook(id: NetaId): SliceLook {
       // Octopus: cream flesh with a maroon rim; abalone: amber with a dark rim.
       const octopus = def.look.shape === 'tentacle';
       slice = {
-        geometry: patterned(shape(new BoxGeometry(0.032, 0.006, 0.07, 3, 1, 10), 0.07, 0.35, 0.002)),
+        geometry: patterned(shape(new BoxGeometry(0.032, 0.006, 0.07, seg2(3), 1, seg2(10)), 0.07, 0.35, 0.002)),
         material: makeNetaMaterial(
           `${id}_slice`,
           NetaPattern.ArkShell,

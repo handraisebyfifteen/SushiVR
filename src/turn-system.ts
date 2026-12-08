@@ -12,6 +12,7 @@ import { coach } from './coach.js';
 import { chef } from './game-state.js';
 import { Bar } from './sushi-components.js';
 import { FACING_BACK_DEG, FACING_FRONT_DEG } from './tuning.js';
+import { seg2 } from './scene-assets/lib/detail.js';
 /** Looking almost straight up or down, the head gives no clear direction: the facing is kept. */
 const MIN_LEVEL = 0.2;
 /** Blink (the practice turn): seconds to fade to black, to hold black, and to fade back in. */
@@ -51,7 +52,7 @@ export class TurnSystem extends createSystem({
 
   init(): void {
     this.blink = new Mesh(
-      new SphereGeometry(0.25, 12, 8),
+      new SphereGeometry(0.25, seg2(12), seg2(8)),
       new MeshBasicMaterial({
         color: '#000000',
         side: BackSide,

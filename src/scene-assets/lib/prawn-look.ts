@@ -16,6 +16,7 @@ import {
 } from '@iwsdk/core';
 import { taperedTube } from './neta-paint.js';
 
+import { seg, seg2 } from './detail.js';
 /**
  * The kuruma-ebi worked to order in service (src/prawn-system.ts; the
  * user's shop): live from the case, boiled on a skewer for about ten
@@ -74,7 +75,7 @@ function bands(group: Group, material: MeshStandardMaterial, scale: number): voi
   for (let i = 0; i < 6; i++) {
     const z = NECK_AT + 0.008 + i * 0.011;
     const r = bodyRadius(z) * scale;
-    const ring = new Mesh(new TorusGeometry(r * 1.01, 0.0011, 4, 14), material);
+    const ring = new Mesh(new TorusGeometry(r * 1.01, 0.0011, seg2(4), seg2(14)), material);
     ring.position.set(0, 0.009 + 0.003 * Math.sin((Math.PI * (z - NECK_AT)) / (TAIL_AT - 0.008 - NECK_AT)), z);
     group.add(ring);
   }
@@ -93,13 +94,13 @@ export function createWholePrawn(): WholePrawn {
   shell.name = 'PrawnShell';
   shell.add(new Mesh(bodyTube(1), shellTint.material));
   bands(shell, bandTint.material, 1);
-  const head = new Mesh(new SphereGeometry(1, 12, 8).scale(0.011, 0.01, 0.019), shellTint.material);
+  const head = new Mesh(new SphereGeometry(1, seg2(12), seg2(8)).scale(0.011, 0.01, 0.019), shellTint.material);
   head.position.set(0, 0.01, HEAD_AT + 0.019);
-  const rostrum = new Mesh(new CylinderGeometry(0.0006, 0.0018, 0.03, 5).rotateX(Math.PI / 2), bandTint.material);
+  const rostrum = new Mesh(new CylinderGeometry(0.0006, 0.0018, 0.03, seg(5)).rotateX(Math.PI / 2), bandTint.material);
   rostrum.position.set(0, 0.014, HEAD_AT - 0.008);
   shell.add(head, rostrum);
   for (const s of [-1, 1]) {
-    const feeler = new Mesh(new CylinderGeometry(0.0004, 0.0004, 0.07, 3).rotateX(Math.PI / 2), bandTint.material);
+    const feeler = new Mesh(new CylinderGeometry(0.0004, 0.0004, 0.07, seg(3)).rotateX(Math.PI / 2), bandTint.material);
     feeler.position.set(s * 0.006, 0.008, HEAD_AT - 0.03);
     feeler.rotation.y = s * 0.25;
     shell.add(feeler);
@@ -110,7 +111,7 @@ export function createWholePrawn(): WholePrawn {
   meat.add(new Mesh(bodyTube(0.86), meatTint.material));
   bands(meat, meatBand.material, 0.86);
   meat.visible = false;
-  const tail = new Mesh(new SphereGeometry(1, 10, 4).scale(0.012, 0.0018, 0.012), tailTint.material);
+  const tail = new Mesh(new SphereGeometry(1, seg2(10), seg2(4)).scale(0.012, 0.0018, 0.012), tailTint.material);
   tail.position.set(0, 0.006, TAIL_AT - 0.006);
   root.add(shell, meat, tail);
   return { root, shell, meat, tints: [shellTint, bandTint, meatTint, meatBand, tailTint] };
@@ -122,7 +123,7 @@ export function createPrawnSkewer(): Group {
   const bamboo = new MeshStandardMaterial({ color: '#D9C28C', roughness: 0.7 });
   const g = new Group();
   g.name = 'PrawnSkewer';
-  const stick = new Mesh(new CylinderGeometry(0.0014, 0.0007, SKEWER_LENGTH, 6).rotateX(-Math.PI / 2), bamboo);
+  const stick = new Mesh(new CylinderGeometry(0.0014, 0.0007, SKEWER_LENGTH, seg(6)).rotateX(-Math.PI / 2), bamboo);
   stick.position.z = SKEWER_LENGTH / 2;
   const knob = new Mesh(new BoxGeometry(0.006, 0.003, 0.018), bamboo);
   knob.position.z = SKEWER_LENGTH - 0.009;
@@ -142,12 +143,12 @@ export function createPrawnPot(): Group {
   const R = PRAWN_POT_RADIUS;
   const H = 0.085;
   const wall = [[0.001, 0], [R - 0.006, 0], [R, 0.006], [R, H], [R + 0.003, H + 0.002], [R - 0.003, H], [R - 0.003, 0.004], [0.001, 0.004]].map(([r, y]) => new Vector2(r, y));
-  const pot = new Mesh(new LatheGeometry(wall, 28), new MeshStandardMaterial({ color: '#C9CDD1', roughness: 0.32, metalness: 0.75 }));
+  const pot = new Mesh(new LatheGeometry(wall, seg(28)), new MeshStandardMaterial({ color: '#C9CDD1', roughness: 0.32, metalness: 0.75 }));
   pot.position.y = 0.075;
-  const water = new Mesh(new CircleGeometry(R - 0.004, 24).rotateX(-Math.PI / 2), new MeshStandardMaterial({ color: '#B9CCD3', roughness: 0.05, transparent: true, opacity: 0.75 }));
+  const water = new Mesh(new CircleGeometry(R - 0.004, seg(24)).rotateX(-Math.PI / 2), new MeshStandardMaterial({ color: '#B9CCD3', roughness: 0.05, transparent: true, opacity: 0.75 }));
   water.position.y = PRAWN_WATER_Y;
   const flame = new Mesh(
-    new TorusGeometry(0.045, 0.006, 4, 20).rotateX(Math.PI / 2),
+    new TorusGeometry(0.045, 0.006, seg2(4), seg2(20)).rotateX(Math.PI / 2),
     new MeshBasicMaterial({ color: '#4F8BFF', transparent: true, opacity: 0.8, blending: AdditiveBlending, depthWrite: false }),
   );
   flame.position.y = 0.073;
@@ -158,7 +159,7 @@ export function createPrawnPot(): Group {
   for (let i = 0; i < 9; i++) {
     const a = i * 2.4;
     const r = 0.012 + (i % 3) * 0.018;
-    const b = new Mesh(new SphereGeometry(0.003 + (i % 2) * 0.002, 6, 4), bubble);
+    const b = new Mesh(new SphereGeometry(0.003 + (i % 2) * 0.002, seg2(6), seg2(4)), bubble);
     b.position.set(Math.sin(a) * r, PRAWN_WATER_Y + 0.001, Math.cos(a) * r);
     bubbles.add(b);
   }
@@ -176,8 +177,8 @@ export function createIceBowl(): Group {
   const R = ICE_BOWL_RADIUS;
   const H = 0.055;
   const wall = [[0.001, 0], [R * 0.6, 0], [R * 0.85, H * 0.35], [R, H], [R + 0.003, H + 0.002], [R - 0.003, H], [R * 0.84, H * 0.38], [R * 0.58, 0.003], [0.001, 0.003]].map(([r, y]) => new Vector2(r, y));
-  root.add(new Mesh(new LatheGeometry(wall, 28), new MeshStandardMaterial({ color: '#D4D8DC', roughness: 0.25, metalness: 0.8 })));
-  const water = new Mesh(new CircleGeometry(R * 0.93, 24).rotateX(-Math.PI / 2), new MeshStandardMaterial({ color: '#CFE3EA', roughness: 0.05, transparent: true, opacity: 0.6 }));
+  root.add(new Mesh(new LatheGeometry(wall, seg(28)), new MeshStandardMaterial({ color: '#D4D8DC', roughness: 0.25, metalness: 0.8 })));
+  const water = new Mesh(new CircleGeometry(R * 0.93, seg(24)).rotateX(-Math.PI / 2), new MeshStandardMaterial({ color: '#CFE3EA', roughness: 0.05, transparent: true, opacity: 0.6 }));
   water.position.y = ICE_WATER_Y;
   root.add(water);
   const ice = new MeshStandardMaterial({ color: '#F2F8FA', roughness: 0.15, transparent: true, opacity: 0.8 });

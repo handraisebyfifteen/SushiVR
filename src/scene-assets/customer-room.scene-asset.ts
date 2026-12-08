@@ -21,6 +21,7 @@ import {
 } from '../layout.js';
 import { type BoxPart, boxBatch, instances, mergeGeometries } from './lib/batch.js';
 
+import { seg, seg2 } from './lib/detail.js';
 /**
  * The customers' room (客席) in front of the bar, one step below the chef's
  * floor: plaster walls with a wooden wainscot and timber posts that join the
@@ -206,8 +207,8 @@ function scrollAndFlower(root: Group): void {
   const vx = XL + 0.08;
   const vase = new Mesh(
     mergeGeometries([
-      [new CylinderGeometry(0.022, 0.038, 0.1, 16), m(vx, sy + 0.05, sz)],
-      [new CylinderGeometry(0.014, 0.022, 0.05, 16), m(vx, sy + 0.125, sz)],
+      [new CylinderGeometry(0.022, 0.038, 0.1, seg(16)), m(vx, sy + 0.05, sz)],
+      [new CylinderGeometry(0.014, 0.022, 0.05, seg(16)), m(vx, sy + 0.125, sz)],
     ]),
     celadon,
   );
@@ -217,7 +218,7 @@ function scrollAndFlower(root: Group): void {
     { w: 0.006, h: 0.2, d: 0.006, x: vx + 0.01, y: sy + 0.23, z: sz + 0.02, rx: 0.25, rz: -0.1 },
     { w: 0.005, h: 0.1, d: 0.005, x: vx + 0.02, y: sy + 0.27, z: sz - 0.02, rx: -0.6, rz: -0.1 },
   ]));
-  const bloom = new SphereGeometry(0.022, 10, 8);
+  const bloom = new SphereGeometry(0.022, seg2(10), seg2(8));
   root.add(instances('Camellias', bloom, camellia, [m(vx + 0.022, sy + 0.33, sz + 0.045), m(vx + 0.03, sy + 0.3, sz - 0.05, 0.7)]));
   root.add(boxBatch('CamelliaLeaves', leaf, [
     { w: 0.004, h: 0.05, d: 0.024, x: vx + 0.02, y: sy + 0.29, z: sz + 0.065, rx: 0.9 },
@@ -237,7 +238,7 @@ function clock(root: Group): void {
     { w: 0.1, h: 0.03, d: 0.29, x: XR - 0.05, y: y - 0.245, z },
   ]));
   const onWall = (r: number, t: number, px: number, py: number) =>
-    [new CylinderGeometry(r, r, t, 24), new Matrix4().makeRotationZ(Math.PI / 2).setPosition(px, py, z)] as [CylinderGeometry, Matrix4];
+    [new CylinderGeometry(r, r, t, seg(24)), new Matrix4().makeRotationZ(Math.PI / 2).setPosition(px, py, z)] as [CylinderGeometry, Matrix4];
   const dial = new Mesh(mergeGeometries([onWall(0.092, 0.006, face - 0.005, y + 0.09)]), paper);
   dial.name = 'ClockDial';
   const metal = new Mesh(
@@ -260,7 +261,7 @@ function stools(root: Group): void {
   const seatY = Y0 + 0.45;
   const sz = CUSTOMER_SEAT_Z - 0.04;
   const xs = [-0.62, 0, 0.62];
-  root.add(instances('StoolSeats', new CylinderGeometry(0.15, 0.15, 0.035, 20), paleWood, xs.map((x) => new Matrix4().makeTranslation(x, seatY - 0.0175, sz))));
+  root.add(instances('StoolSeats', new CylinderGeometry(0.15, 0.15, 0.035, seg(20)), paleWood, xs.map((x) => new Matrix4().makeTranslation(x, seatY - 0.0175, sz))));
   const legs: BoxPart[] = [];
   for (const x of xs) {
     for (const sx of [-1, 1]) {

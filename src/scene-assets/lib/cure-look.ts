@@ -25,6 +25,7 @@ import { paint, patterned, taperedTube, weld } from './neta-paint.js';
 import { at, box, cap, eye, named, plate, scalesMaterial, shell, type Sta } from './fillet-look.js';
 import type { PrepMaterialLook, PrepStep } from './prep-look.js';
 
+import { seg, seg2 } from './detail.js';
 /**
  * The full difficulty's curing (締め), the owner's shop: kohada and saba
  * salted in stainless trays (バット), rinsed, then soaked in vinegar in
@@ -99,7 +100,7 @@ function cutBelly(g: BufferGeometry): BufferGeometry {
 
 /** The guts (taken out after the belly: the owner): a small dark red-brown knot; middle at the origin. */
 function gutsPiece(): BufferGeometry {
-  return paint(new SphereGeometry(1, 10, 6).scale(0.013, 0.0042, 0.0035), (q, _n, out) => out.set(0.42 + q.y * 20, 0.2, 0.17));
+  return paint(new SphereGeometry(1, seg2(10), seg2(6)).scale(0.013, 0.0042, 0.0035), (q, _n, out) => out.set(0.42 + q.y * 20, 0.2, 0.17));
 }
 
 /** The cut belly: a sliver between the cut and the belly edge, its skin silver-white, the cut side flesh; middle at the origin. */
@@ -168,7 +169,7 @@ function openedKohada(L: number): BufferGeometry {
     return w0 + ((w1 - w0) * (u - u0)) / (u1 - u0);
   };
   const face = (up: boolean): BufferGeometry => {
-    const g = new PlaneGeometry(1, 1, 16, 10).rotateX(up ? -Math.PI / 2 : Math.PI / 2);
+    const g = new PlaneGeometry(1, 1, seg2(16), seg2(10)).rotateX(up ? -Math.PI / 2 : Math.PI / 2);
     const p = g.attributes.position;
     for (let k = 0; k < p.count; k++) {
       const u = p.getX(k) + 0.5;
@@ -204,7 +205,7 @@ const iceMaterial = new MeshStandardMaterial({ color: '#E2F0F6', roughness: 0.12
 function iceBowl(): Group {
   const g = new Group();
   const profile = [new Vector2(0.001, 0), new Vector2(0.045, 0), new Vector2(0.06, 0.014), new Vector2(0.068, 0.038), new Vector2(0.071, 0.056), new Vector2(0.075, 0.058)];
-  g.add(new Mesh(new LatheGeometry(profile, 28), bowlSteel));
+  g.add(new Mesh(new LatheGeometry(profile, seg(28)), bowlSteel));
   const chunks: Array<[BufferGeometry, Matrix4]> = [];
   const cube = new BoxGeometry(1, 1, 1);
   let seed = 11;
@@ -250,7 +251,7 @@ export function kohadaRow(size = 1): PrepMaterialLook {
     patterned(cap(head[head.length - 1], 0, Math.PI * 2, 18, new Vector3(1, 0, 0))),
     [eye(0.0032, new Vector3(0, 1, 0), '#D8CFA8'), new Matrix4().makeTranslation(-0.048, hs.t * 1.8, -0.002)],
   ]);
-  const tail = paint(new CylinderGeometry(0.0001, 0.009, 0.014, 4, 1).rotateZ(Math.PI / 2).scale(1, 0.12, 1).translate(0.061, 0.002, 0), (_p, _n, out) => out.set('#8E9AA0'));
+  const tail = paint(new CylinderGeometry(0.0001, 0.009, 0.014, seg(4), 1).rotateZ(Math.PI / 2).scale(1, 0.12, 1).translate(0.061, 0.002, 0), (_p, _n, out) => out.set('#8E9AA0'));
   const bodyGeo = weld([paint(shell(body, 0, Math.PI * 2, 18), kohadaSkin), patterned(cap(body[0], 0, Math.PI * 2, 18, new Vector3(-1, 0, 0))), tail]);
   const scalesGeo = shell(body.slice(0, -1), 0, Math.PI * 2, 14, 0.0006);
   const bellyGeo = bellyPiece();
@@ -509,11 +510,11 @@ export function createZaru(D: number): Group {
   const floorMap = weave.clone();
   floorMap.repeat.set(D / 0.012, D / 0.012);
   const straw = new MeshStandardMaterial({ map: floorMap, roughness: 0.85, side: DoubleSide });
-  const floor = new Mesh(new CylinderGeometry(R - 0.02, R - 0.022, 0.003, 40).translate(0, 0.0015, 0), straw);
+  const floor = new Mesh(new CylinderGeometry(R - 0.02, R - 0.022, 0.003, seg(40)).translate(0, 0.0015, 0), straw);
   g.add(named(floor, 'ZaruFloor'));
-  const wall = new LatheGeometry([new Vector2(R - 0.021, 0.003), new Vector2(R - 0.01, 0.009), new Vector2(R - 0.003, 0.016), new Vector2(R, 0.02)], 40);
+  const wall = new LatheGeometry([new Vector2(R - 0.021, 0.003), new Vector2(R - 0.01, 0.009), new Vector2(R - 0.003, 0.016), new Vector2(R, 0.02)], seg(40));
   g.add(named(new Mesh(wall, straw), 'ZaruSide'));
-  g.add(named(new Mesh(new TorusGeometry(R, 0.0045, 6, 48).rotateX(Math.PI / 2).translate(0, 0.02, 0), new MeshStandardMaterial({ color: '#A88A50', roughness: 0.75 })), 'ZaruRim'));
+  g.add(named(new Mesh(new TorusGeometry(R, 0.0045, seg2(6), seg2(48)).rotateX(Math.PI / 2).translate(0, 0.02, 0), new MeshStandardMaterial({ color: '#A88A50', roughness: 0.75 })), 'ZaruRim'));
   const bed = saltSheet(D - 0.04, D - 0.04, 'SaltBed', true);
   bed.position.y = 0.0035;
   g.add(bed);
@@ -528,9 +529,9 @@ export function createWaterBowl(R = 0.08): Group {
   const g = new Group();
   g.name = 'WaterBowl';
   const profile = [new Vector2(0.001, 0), new Vector2(R * 0.62, 0), new Vector2(R * 0.82, 0.014), new Vector2(R * 0.95, 0.038), new Vector2(R, 0.058), new Vector2(R + 0.004, 0.06)];
-  g.add(named(new Mesh(new LatheGeometry(profile, 32), bowlSteel), 'Bowl'));
+  g.add(named(new Mesh(new LatheGeometry(profile, seg(32)), bowlSteel), 'Bowl'));
   const water = new MeshStandardMaterial({ color: '#BFD8E2', roughness: 0.05, transparent: true, opacity: 0.4, depthWrite: false });
-  g.add(named(new Mesh(new CylinderGeometry(R * 0.93, R * 0.62, 0.042, 32).translate(0, 0.022, 0), water), 'Water'));
+  g.add(named(new Mesh(new CylinderGeometry(R * 0.93, R * 0.62, 0.042, seg(32)).translate(0, 0.022, 0), water), 'Water'));
   return g;
 }
 
@@ -581,10 +582,10 @@ export function createVinegarPot(W: number, D: number, h = 0.055): Group {
 export function createSaltBowl(): Group {
   const g = new Group();
   g.name = 'SaltBowl';
-  const bowl = new Mesh(new CylinderGeometry(0.036, 0.024, 0.032, 20, 1, true).translate(0, 0.016, 0), ceramicInside);
+  const bowl = new Mesh(new CylinderGeometry(0.036, 0.024, 0.032, seg(20), 1, true).translate(0, 0.016, 0), ceramicInside);
   g.add(named(bowl, 'Bowl'));
-  g.add(named(new Mesh(new CylinderGeometry(0.024, 0.024, 0.003, 20).translate(0, 0.0015, 0), ceramic), 'BowlFoot'));
-  const heap = paint(new SphereGeometry(0.033, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.4, 1).translate(0, 0.022, 0), (p, _n, out) =>
+  g.add(named(new Mesh(new CylinderGeometry(0.024, 0.024, 0.003, seg(20)).translate(0, 0.0015, 0), ceramic), 'BowlFoot'));
+  const heap = paint(new SphereGeometry(0.033, seg2(16), seg2(8), 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.4, 1).translate(0, 0.022, 0), (p, _n, out) =>
     out.set('#FAFAF7').multiplyScalar(0.92 + 0.08 * Math.sin(p.x * 1200 + p.z * 900)),
   );
   g.add(named(new Mesh(heap, new MeshStandardMaterial({ vertexColors: true, roughness: 1 })), 'SaltHeap'));

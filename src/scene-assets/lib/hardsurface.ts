@@ -34,6 +34,7 @@ import {
   Vector3,
 } from '@iwsdk/core';
 
+import { seg } from './detail.js';
 /* ------------------------------------------------------------------ *
  * Deterministic pseudo-randomness
  * ------------------------------------------------------------------ */
@@ -247,6 +248,7 @@ export function bevelBox(
   bevel = 0.01,
   cornerRadius?: number,
   curveSegments = 2,
+  bevelSegments = 1,
 ): BufferGeometry {
   const b = Math.max(
     1e-4,
@@ -267,7 +269,7 @@ export function bevelBox(
       bevelThickness: b,
       bevelSize: b,
       bevelOffset: 0,
-      bevelSegments: 1,
+      bevelSegments,
       curveSegments,
       steps: 1,
     },
@@ -533,7 +535,7 @@ export class LoftSurface {
    */
   build(
     alongs: number[],
-    segments = 32,
+    segments = seg(32),
     caps: boolean | { start?: boolean; end?: boolean } = {
       start: true,
       end: true,

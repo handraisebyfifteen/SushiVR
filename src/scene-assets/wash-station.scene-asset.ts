@@ -19,6 +19,7 @@ import {
   TOWEL_STANDOFF,
 } from '../layout.js';
 
+import { seg } from './lib/detail.js';
 /**
  * Behind the chef (reached by turning around): a stainless prep sink unit
  * with sliding doors, a backsplash and a long faucet, plus the soap and towel.
@@ -90,7 +91,7 @@ export function createSinkUnit(): Group {
   shelf.position.set(0, SINK_SHELF_Y - 0.0075, 0);
   root.add(floorC, backC, endL, endR, shelf);
   for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-    const leg = new Mesh(new CylinderGeometry(0.02, 0.02, 0.07, 8, 1), steelDark);
+    const leg = new Mesh(new CylinderGeometry(0.02, 0.02, 0.07, seg(8), 1), steelDark);
     leg.name = 'Leg';
     leg.position.set(x * (W / 2 - 0.05), 0.035, z * (D / 2 - 0.05));
     root.add(leg);
@@ -155,15 +156,15 @@ export function createSinkUnit(): Group {
   splash.position.set(0, top + 0.06, D / 2 - 0.015);
   const riserZ = D / 2 - 0.06;
   const spoutZ = -D / 2 + SINK_FRONT_RIM + 0.08;
-  const riser = new Mesh(new CylinderGeometry(0.014, 0.016, 0.26, 10, 1), steel);
+  const riser = new Mesh(new CylinderGeometry(0.014, 0.016, 0.26, seg(10), 1), steel);
   riser.name = 'FaucetRiser';
   riser.position.set(bx, top + 0.13, riserZ);
   const armLen = riserZ - spoutZ;
-  const arm = new Mesh(new CylinderGeometry(0.011, 0.011, armLen, 10, 1), steel);
+  const arm = new Mesh(new CylinderGeometry(0.011, 0.011, armLen, seg(10), 1), steel);
   arm.name = 'FaucetArm';
   arm.rotation.x = Math.PI / 2;
   arm.position.set(bx, top + 0.26, (riserZ + spoutZ) / 2);
-  const spout = new Mesh(new CylinderGeometry(0.011, 0.013, 0.05, 10, 1), steel);
+  const spout = new Mesh(new CylinderGeometry(0.011, 0.013, 0.05, seg(10), 1), steel);
   spout.name = 'FaucetSpout';
   spout.position.set(bx, top + 0.235, spoutZ);
   const handle = box(0.06, 0.012, 0.012, steelDark, 'FaucetHandle');
@@ -176,10 +177,10 @@ export function createSinkUnit(): Group {
 export function createSoap(): Group {
   const root = new Group();
   root.name = 'Soap';
-  const bottle = new Mesh(new CylinderGeometry(0.03, 0.03, 0.12, 14, 1), soapBottle);
+  const bottle = new Mesh(new CylinderGeometry(0.03, 0.03, 0.12, seg(14), 1), soapBottle);
   bottle.name = 'Bottle';
   bottle.position.y = 0.06;
-  const neck = new Mesh(new CylinderGeometry(0.008, 0.008, 0.04, 8, 1), plastic);
+  const neck = new Mesh(new CylinderGeometry(0.008, 0.008, 0.04, seg(8), 1), plastic);
   neck.name = 'Neck';
   neck.position.y = 0.14;
   const head = box(0.05, 0.015, 0.02, plastic, 'PumpHead');
@@ -202,7 +203,7 @@ export function createTowel(): Group {
   const barZ = 0.01;
   const barR = 0.006;
   const t = 0.008; // cloth thickness
-  const bar = new Mesh(new CylinderGeometry(barR, barR, W + 0.04, 10, 1), steel);
+  const bar = new Mesh(new CylinderGeometry(barR, barR, W + 0.04, seg(10), 1), steel);
   bar.name = 'Bar';
   bar.rotation.z = Math.PI / 2;
   bar.position.set(0, barY, barZ);
@@ -215,7 +216,7 @@ export function createTowel(): Group {
   // Cloth: front panel down to the hem, a rounded fold over the bar, a shorter back panel.
   const front = box(W, barY, t, cloth, 'FrontPanel');
   front.position.set(0, barY / 2, barZ - barR - t / 2);
-  const fold = new Mesh(new CylinderGeometry(barR + t, barR + t, W, 14, 1, false, 0, Math.PI), cloth);
+  const fold = new Mesh(new CylinderGeometry(barR + t, barR + t, W, seg(14), 1, false, 0, Math.PI), cloth);
   fold.name = 'Fold';
   fold.rotation.z = Math.PI / 2; // the half that faced +X now faces up
   fold.position.set(0, barY, barZ);

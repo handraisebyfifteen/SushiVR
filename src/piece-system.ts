@@ -48,6 +48,7 @@ import {
   TOUCH_DISTANCE,
 } from './tuning.js';
 
+import { seg, seg2 } from './scene-assets/lib/detail.js';
 const WASABI_DAB_DISTANCE = 0.05;
 const WASABI_TOUCH_HEIGHT = 0.035;
 const JUDGE_TEXT_SECONDS = 0.8;
@@ -171,14 +172,14 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
     this.rice.name = 'Shari';
     // Yaw to lie along the neta, then (before the roll-over) upside down about its length.
     this.rice.rotation.order = 'YXZ';
-    this.wasabiBlob = new Mesh(new SphereGeometry(0.008, 10, 8), new MeshStandardMaterial({ color: '#6B9E3A', roughness: 0.8 }));
+    this.wasabiBlob = new Mesh(new SphereGeometry(0.008, seg2(10), seg2(8)), new MeshStandardMaterial({ color: '#6B9E3A', roughness: 0.8 }));
     this.wasabiBlob.name = 'WasabiDab';
     this.piece.add(this.rice, this.wasabiBlob);
     this.world.createTransformEntity(this.piece);
     this.rice.visible = this.wasabiBlob.visible = false;
 
     this.beatRing = new Mesh(
-      new RingGeometry(0.05, 0.058, 32),
+      new RingGeometry(0.05, 0.058, seg(32)),
       new MeshBasicMaterial({ color: '#8fd3ff', transparent: true, opacity: 0.9, depthTest: false }),
     );
     this.beatRing.name = 'BeatRing';
@@ -187,7 +188,7 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
     this.beatRing.visible = false;
     this.world.createTransformEntity(this.beatRing);
     this.targetRing = new Mesh(
-      new RingGeometry(0.044, 0.05, 32),
+      new RingGeometry(0.044, 0.05, seg(32)),
       new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.8, depthTest: false }),
     );
     this.targetRing.name = 'TargetRing';

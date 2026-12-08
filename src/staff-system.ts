@@ -16,6 +16,7 @@ import {
 import { teaApi } from './tea-system.js';
 import { TEA_POUR_SECONDS, WALK_PACE } from './tuning.js';
 
+import { seg, seg2 } from './scene-assets/lib/detail.js';
 type Who = 'cook' | 'partTimer';
 
 const PACE = WALK_PACE;
@@ -110,7 +111,7 @@ export class StaffSystem extends createSystem({}) {
     const root = new Group();
     root.name = cook ? 'Cook' : 'PartTimer';
     const body = new Group();
-    const head = new Mesh(new SphereGeometry(0.095, 16, 12), skin);
+    const head = new Mesh(new SphereGeometry(0.095, seg2(16), seg2(12)), skin);
     head.position.y = 1.55;
     const torso = new Mesh(new BoxGeometry(0.34, 0.5, 0.2), cloth);
     torso.position.y = 1.15;
@@ -124,7 +125,7 @@ export class StaffSystem extends createSystem({}) {
     let carry: Mesh | null = null;
     if (cook) {
       // A white cook's cap, and the wrapped fish he carries to the kitchen.
-      const cap = new Mesh(new CylinderGeometry(0.085, 0.09, 0.08, 16), cloth);
+      const cap = new Mesh(new CylinderGeometry(0.085, 0.09, 0.08, seg(16)), cloth);
       cap.position.y = 1.64;
       carry = new Mesh(new BoxGeometry(0.22, 0.07, 0.11), new MeshStandardMaterial({ color: '#E8E2D2', roughness: 0.9 }));
       carry.position.set(0, 0.99, -0.16);

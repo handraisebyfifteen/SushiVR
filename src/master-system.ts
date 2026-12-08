@@ -38,6 +38,7 @@ import {
 } from './tuning.js';
 import { display } from './display-settings.js';
 
+import { seg, seg2 } from './scene-assets/lib/detail.js';
 /** Fixed words for each step; takeSaku and place depend on the order. */
 const STEP_WORDS: Record<StepKey, string> = {
   turnBack: 'Turn around: behind you',
@@ -349,9 +350,9 @@ export class MasterSystem extends createSystem({
     this.figure.name = 'Master';
     this.head = new Group();
     this.head.position.y = 1.55;
-    const face = new Mesh(new SphereGeometry(0.1, 16, 12), skin);
+    const face = new Mesh(new SphereGeometry(0.1, seg2(16), seg2(12)), skin);
     face.name = 'Head';
-    const headband = new Mesh(new CylinderGeometry(0.103, 0.103, 0.03, 20, 1), navy);
+    const headband = new Mesh(new CylinderGeometry(0.103, 0.103, 0.03, seg(20), 1), navy);
     headband.name = 'Headband';
     headband.position.y = 0.04;
     this.head.add(face, headband);

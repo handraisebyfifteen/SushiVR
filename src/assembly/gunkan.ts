@@ -26,6 +26,7 @@ import { overStation, stations } from '../station-system.js';
 import { GunkanStage, Held, Judge, NigiriStage, Piece, StationKind } from '../sushi-components.js';
 import type { Assembly, PieceCore } from './types.js';
 
+import { seg } from '../scene-assets/lib/detail.js';
 /**
  * The rice inside the nori band: a low oval filling its lower part (about
  * 4.8 x 3.7 cm, 2.7 cm high), the shari shaped once (stage 3) and stretched
@@ -59,7 +60,7 @@ const BAND_RADIUS = 0.019;
 const BAND_SX = 1.3;
 const BAND_SZ = 0.95;
 /** Segments per turn of the band (each drawn as 2 triangles, see layout). */
-const BAND_SEGMENTS = 32;
+const BAND_SEGMENTS = seg(32);
 /** How much wider the band gets per turn (a fraction of its radius), so the overlap lies on top. */
 const BAND_GROW = 0.07;
 /** Turns the 19 cm strip makes round the shari: once, and the rest overlaps (Ramanujan's oval perimeter). */

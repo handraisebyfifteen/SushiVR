@@ -20,6 +20,7 @@ import { boxBatch, type BoxPart, mergeBoxes, mergeGeometries } from './lib/batch
 import { seeded } from './lib/neta-paint.js';
 import { createOilPot } from './lib/tamago-look.js';
 
+import { seg, seg2 } from './lib/detail.js';
 /**
  * Small shop props for the morning prep and the opening: the trash bin with
  * its lid, the kitchen-paper box, the black dial telephone, the food shelf,
@@ -75,26 +76,26 @@ export function createTrashBin(): Group {
   root.name = 'TrashBin';
   const H = TRASH_BIN_HEIGHT;
   const R = TRASH_BIN_RADIUS;
-  const body = new Mesh(new CylinderGeometry(R, R * 0.9, H - 0.02, 24, 1, true), plasticGrey);
+  const body = new Mesh(new CylinderGeometry(R, R * 0.9, H - 0.02, seg(24), 1, true), plasticGrey);
   body.position.y = (H - 0.02) / 2;
   body.name = 'Body';
-  const bottom = new Mesh(new CylinderGeometry(R * 0.9, R * 0.9, 0.01, 24), plasticDark);
+  const bottom = new Mesh(new CylinderGeometry(R * 0.9, R * 0.9, 0.01, seg(24)), plasticDark);
   bottom.position.y = 0.005;
   bottom.name = 'Bottom';
-  const rim = new Mesh(new TorusGeometry(R, 0.007, 6, 28), plasticDark);
+  const rim = new Mesh(new TorusGeometry(R, 0.007, seg2(6), seg2(28)), plasticDark);
   rim.rotation.x = Math.PI / 2;
   rim.position.y = H - 0.02;
   rim.name = 'Rim';
-  const inside = new Mesh(new CylinderGeometry(R - 0.004, R * 0.9 - 0.004, H - 0.03, 24, 1, true), new MeshStandardMaterial({ color: '#3B3E40', roughness: 0.8, side: DoubleSide }));
+  const inside = new Mesh(new CylinderGeometry(R - 0.004, R * 0.9 - 0.004, H - 0.03, seg(24), 1, true), new MeshStandardMaterial({ color: '#3B3E40', roughness: 0.8, side: DoubleSide }));
   inside.position.y = (H - 0.03) / 2 + 0.008;
   inside.name = 'Inside';
   const hinge = new Group();
   hinge.name = 'Lid';
   hinge.position.set(-R, H - 0.012, 0);
-  const lid = new Mesh(new CylinderGeometry(R + 0.006, R + 0.006, 0.016, 24), plasticGrey);
+  const lid = new Mesh(new CylinderGeometry(R + 0.006, R + 0.006, 0.016, seg(24)), plasticGrey);
   lid.position.x = R;
   lid.name = 'LidTop';
-  const knob = new Mesh(new CylinderGeometry(0.018, 0.018, 0.012, 12), plasticDark);
+  const knob = new Mesh(new CylinderGeometry(0.018, 0.018, 0.012, seg(12)), plasticDark);
   knob.position.set(R * 1.6, 0.012, 0);
   knob.name = 'LidKnob';
   hinge.add(lid, knob);
@@ -129,11 +130,11 @@ export function createPhone(): Group {
     { w: 0.03, h: 0.03, d: 0.03, x: 0.06, y: 0.1, z: 0.035 },
   ]), bakelite);
   body.name = 'Body';
-  const dial = new Mesh(new CylinderGeometry(0.045, 0.045, 0.008, 28), dialCream);
+  const dial = new Mesh(new CylinderGeometry(0.045, 0.045, 0.008, seg(28)), dialCream);
   dial.position.set(0, 0.086, -0.045);
   dial.rotation.x = -0.45;
   dial.name = 'Dial';
-  const centre = new Mesh(new CylinderGeometry(0.016, 0.016, 0.01, 16), bakelite);
+  const centre = new Mesh(new CylinderGeometry(0.016, 0.016, 0.01, seg(16)), bakelite);
   centre.position.set(0, 0.09, -0.047);
   centre.rotation.x = -0.45;
   centre.name = 'DialCentre';
@@ -142,9 +143,9 @@ export function createPhone(): Group {
   handset.position.set(0, 0.122, 0.035);
   const grip = new Mesh(
     mergeGeometries([
-      [new CylinderGeometry(0.014, 0.014, 0.17, 10), new Matrix4().makeRotationZ(Math.PI / 2)],
-      [new CylinderGeometry(0.026, 0.022, 0.03, 14), new Matrix4().makeTranslation(-0.085, -0.008, 0)],
-      [new CylinderGeometry(0.026, 0.022, 0.03, 14), new Matrix4().makeTranslation(0.085, -0.008, 0)],
+      [new CylinderGeometry(0.014, 0.014, 0.17, seg(10)), new Matrix4().makeRotationZ(Math.PI / 2)],
+      [new CylinderGeometry(0.026, 0.022, 0.03, seg(14)), new Matrix4().makeTranslation(-0.085, -0.008, 0)],
+      [new CylinderGeometry(0.026, 0.022, 0.03, seg(14)), new Matrix4().makeTranslation(0.085, -0.008, 0)],
     ]),
     bakelite,
   );
@@ -152,7 +153,7 @@ export function createPhone(): Group {
   handset.add(grip);
   // The coiled cord, hanging from the body's side.
   const coils: Array<[TorusGeometry, Matrix4]> = [];
-  const coil = new TorusGeometry(0.008, 0.002, 4, 10);
+  const coil = new TorusGeometry(0.008, 0.002, seg2(4), seg2(10));
   for (let i = 0; i < 9; i++) coils.push([coil, new Matrix4().makeRotationY(Math.PI / 2).setPosition(-0.095, 0.02 + i * 0.006, 0.02 - i * 0.004)]);
   const cord = new Mesh(mergeGeometries(coils), bakelite);
   cord.name = 'Cord';
@@ -207,15 +208,15 @@ export function createFoodShelf(): Group {
     const x = -0.28 + i * 0.185;
     const body = new Mesh(
       mergeGeometries([
-        [new CylinderGeometry(b.r, b.r, b.tall * 0.72, 16), new Matrix4().makeTranslation(0, b.tall * 0.36, 0)],
-        [new CylinderGeometry(0.013, b.r, b.tall * 0.18, 16), new Matrix4().makeTranslation(0, b.tall * 0.81, 0)],
-        [new CylinderGeometry(0.013, 0.013, b.tall * 0.1, 12), new Matrix4().makeTranslation(0, b.tall * 0.95, 0)],
+        [new CylinderGeometry(b.r, b.r, b.tall * 0.72, seg(16)), new Matrix4().makeTranslation(0, b.tall * 0.36, 0)],
+        [new CylinderGeometry(0.013, b.r, b.tall * 0.18, seg(16)), new Matrix4().makeTranslation(0, b.tall * 0.81, 0)],
+        [new CylinderGeometry(0.013, 0.013, b.tall * 0.1, seg(12)), new Matrix4().makeTranslation(0, b.tall * 0.95, 0)],
       ]),
       new MeshStandardMaterial({ color: b.glass, roughness: 0.12, metalness: 0.05 }),
     );
     body.name = `Bottle${b.text.replace(/\s/g, '')}`;
     body.position.set(x, shelf3, 0.0);
-    const cap = new Mesh(new CylinderGeometry(0.015, 0.015, 0.012, 12), capGold);
+    const cap = new Mesh(new CylinderGeometry(0.015, 0.015, 0.012, seg(12)), capGold);
     cap.position.set(x, shelf3 + b.tall + 0.006, 0);
     items.push(body, cap, label(b.text, x, shelf3 + b.tall * 0.38, -b.r - 0.002, 0.07, 0.045));
   });
@@ -225,10 +226,10 @@ export function createFoodShelf(): Group {
   const jarLid = new MeshStandardMaterial({ color: '#B8B4AA', roughness: 0.4, metalness: 0.4 });
   ['Salt', 'Sugar'].forEach((text, i) => {
     const x = -0.27 + i * 0.15;
-    const body = new Mesh(new CylinderGeometry(0.055, 0.052, 0.13, 20).translate(0, 0.065, 0), jar);
+    const body = new Mesh(new CylinderGeometry(0.055, 0.052, 0.13, seg(20)).translate(0, 0.065, 0), jar);
     body.name = `Jar${text}`;
     body.position.set(x, shelf2, -0.02);
-    const lid = new Mesh(new CylinderGeometry(0.057, 0.057, 0.018, 20).translate(0, 0.139, 0), jarLid);
+    const lid = new Mesh(new CylinderGeometry(0.057, 0.057, 0.018, seg(20)).translate(0, 0.139, 0), jarLid);
     lid.name = `Jar${text}Lid`;
     lid.position.set(x, shelf2, -0.02);
     const tag = label(text, x, shelf2 + 0.07, -0.02 - 0.056, 0.075, 0.045);
@@ -251,7 +252,7 @@ export function createFoodShelf(): Group {
   tint.forEach((hex, i) => boxes.setColorAt(i, c.set(hex)));
   if (boxes.instanceColor) boxes.instanceColor.needsUpdate = true;
   // A sack of rice on the bottom shelf.
-  const sack = new Mesh(new SphereGeometry(1, 14, 10).scale(0.3, 0.17, 0.15).translate(0, levels[0] + 0.15, 0.0), new MeshStandardMaterial({ color: '#E8E0CC', roughness: 0.95 }));
+  const sack = new Mesh(new SphereGeometry(1, seg2(14), seg2(10)).scale(0.3, 0.17, 0.15).translate(0, levels[0] + 0.15, 0.0), new MeshStandardMaterial({ color: '#E8E0CC', roughness: 0.95 }));
   sack.name = 'RiceSack';
   root.add(boxes, sack, ...items);
   return root;
@@ -309,7 +310,7 @@ function norenOn(name: string, z: number, visible: boolean): Group {
   const g = new Group();
   g.name = name;
   g.visible = visible;
-  const pole = new Mesh(new CylinderGeometry(0.014, 0.014, ENTRANCE_DOOR_WIDTH + 0.3, 10), bamboo);
+  const pole = new Mesh(new CylinderGeometry(0.014, 0.014, ENTRANCE_DOOR_WIDTH + 0.3, seg(10)), bamboo);
   pole.rotation.z = Math.PI / 2;
   pole.position.set(0, NOREN_POLE_Y, z);
   pole.name = 'Pole';
@@ -401,7 +402,7 @@ function silhouette(cap: boolean): Array<[BufferGeometry, Matrix4]> {
   body.closePath();
   const parts: Array<[BufferGeometry, Matrix4]> = [
     [new ShapeGeometry(body, 6), new Matrix4()],
-    [new CircleGeometry(0.0115, 18), new Matrix4().makeTranslation(0, 0.017, 0)],
+    [new CircleGeometry(0.0115, seg(18)), new Matrix4().makeTranslation(0, 0.017, 0)],
   ];
   // The cook's tall white cap.
   if (cap) parts.push([mergeBoxes([{ w: 0.021, h: 0.016, d: 0.0005, x: 0, y: 0.034, z: 0 }]), new Matrix4()]);

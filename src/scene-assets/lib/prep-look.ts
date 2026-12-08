@@ -1,13 +1,14 @@
 import { type BufferGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, type Object3D, SphereGeometry, Vector3 } from '@iwsdk/core';
 import type { NetaId } from '../../menu.js';
 import type { PrepId } from '../../prep.js';
-import { type Dims, prepMaterial, roundedBlock } from './neta-look.js';
+import { type Dims, fishSakuGeometry, prepMaterial, roundedBlock, type SakuLay } from './neta-look.js';
 import { flat, patterned, taperedTube, weld } from './neta-paint.js';
 import { kohadaRow } from './cure-look.js';
 import { tamagoMakings } from './tamago-look.js';
 import { flounder, hamachiHalf, stripedJack, wholeAji, wholeSaba } from './fillet-look.js';
 import { ingredientLook } from './range-look.js';
 
+import { seg2 } from './detail.js';
 /**
  * The fish of the morning delivery as they come out of the ice box (paper,
  * then plastic, round each), and the work each takes. A material is a group
@@ -114,13 +115,17 @@ function lay(mesh: Mesh, L: number, cx: number, cz: number, y0: number, name: st
   return mesh;
 }
 /** Flesh of one neta (its own per-pixel pattern). */
-function flesh(name: string, neta: NetaId, L: number, H: number, W: number, cx: number, cz = 0, y0 = 0): Mesh {
+function flesh(name: string, neta: NetaId, L: number, H: number, W: number, cx: number, cz = 0, y0 = 0, saku?: SakuLay): Mesh {
   const dims: Dims = [L, H, W];
-  return lay(new Mesh(patterned(roundedBlock(L, H, W, 0.004)), prepMaterial(neta, dims)), L, cx, cz, y0, name);
+  // A fish's saku takes the shape it has in the case (its head end away from the chef).
+  const g = (saku && fishSakuGeometry(neta, L, H, W, saku)) ?? patterned(roundedBlock(L, H, W, 0.004));
+  return lay(new Mesh(g, prepMaterial(neta, dims)), L, cx, cz, y0, name);
 }
 /** A plain-coloured part (skin, blood line, scraps). */
-function part(name: string, color: string, L: number, H: number, W: number, cx: number, cz = 0, y0 = 0, roughness = 0.5): Mesh {
-  return lay(new Mesh(roundedBlock(L, H, W, Math.min(0.003, H / 3, W / 3)), plain(color, roughness)), L, cx, cz, y0, name);
+function part(name: string, color: string, L: number, H: number, W: number, cx: number, cz = 0, y0 = 0, roughness = 0.5, saku?: { of: NetaId; lay: SakuLay }): Mesh {
+  // Under or beside a fish's saku, it follows that saku's shape.
+  const g = (saku && fishSakuGeometry(saku.of, L, H, W, saku.lay)) ?? roundedBlock(L, H, W, Math.min(0.003, H / 3, W / 3));
+  return lay(new Mesh(g, plain(color, roughness)), L, cx, cz, y0, name);
 }
 /** The fish shop's wrapping: paper round the fish, a plastic bag round that. */
 function wrapping(root: Group, L: number, H: number, W: number, cx: number): void {
@@ -181,12 +186,13 @@ function bonitoHalf(): PrepMaterialLook {
   root.name = 'BonitoHalf';
   const s = 0.004; // skin
   root.add(
-    part('SkinBack', '#4E6478', L, s, 0.046, 0.025, 0, 0, 0.35),
-    flesh('Back', 'Bonito', L, 0.034, 0.038, 0.029, 0, s),
-    part('BloodBack', '#4A1015', L - 0.01, 0.03, 0.008, 0.006, 0, s, 0.45),
-    part('SkinBelly', '#A9BAC6', L - neck, s, 0.044, -0.024, neck / 2, 0, 0.35),
-    flesh('Belly', 'Bonito', L - neck, 0.026, 0.036, -0.028, neck / 2, s),
-    part('BloodBelly', '#4A1015', L - neck - 0.01, 0.024, 0.008, -0.006, neck / 2, s, 0.45),
+    // Laid along Z, a block's +Z side faces right: the back closes in on its right toward the tail, the belly on its left.
+    part('SkinBack', '#4E6478', L, s, 0.046, 0.025, 0, 0, 0.35, { of: 'Bonito', lay: { straight: -1, taperWidth: 0.038 } }),
+    flesh('Back', 'Bonito', L, 0.034, 0.038, 0.029, 0, s, { straight: -1 }),
+    part('BloodBack', '#4A1015', L - 0.01, 0.03, 0.008, 0.006, 0, s, 0.45, { of: 'Bonito', lay: { straight: -1, taperWidth: 0 } }),
+    part('SkinBelly', '#A9BAC6', L - neck, s, 0.044, -0.024, neck / 2, 0, 0.35, { of: 'Bonito', lay: { straight: 1, taperWidth: 0.036 } }),
+    flesh('Belly', 'Bonito', L - neck, 0.026, 0.036, -0.028, neck / 2, s, { straight: 1 }),
+    part('BloodBelly', '#4A1015', L - neck - 0.01, 0.024, 0.008, -0.006, neck / 2, s, 0.45, { of: 'Bonito', lay: { straight: 1, taperWidth: 0 } }),
     part('Neck', '#6E6966', neck, 0.03, 0.044, -0.024, -L / 2 + neck / 2, 0, 0.6),
   );
   wrapping(root, L, 0.038, 0.098, 0);
@@ -205,8 +211,8 @@ function bonitoHalf(): PrepMaterialLook {
         shift: [...back.map((p): [string, number, number] => [p, d, 0]), ...belly.map((p): [string, number, number] => [p, -d, 0])],
       },
       { kind: 'cut', axis: 'z', at: d + 0.01, mid: 0, len: L, scrap: ['BloodBack'], say: 'Off with the blood line' },
-      // Shaved, not pulled: pulling the skin splits bonito flesh.
-      { kind: 'cut', axis: 'z', at: d + 0.029, mid: 0, len: L, low: true, scrap: ['SkinBack'], say: 'Shave the skin off, flat' },
+      // Shaved, not pulled: pulling the skin splits bonito flesh. Down the middle of the back, which narrows to the tail.
+      { kind: 'cut', axis: 'z', at: d + 0.026, mid: 0, len: L, low: true, scrap: ['SkinBack'], say: 'Shave the skin off, flat' },
       { kind: 'cut', axis: 'x', at: -L / 2 + neck, mid: -d - 0.024, len: 0.06, scrap: ['Neck'], say: 'Off with the hard skin' },
       { kind: 'cut', axis: 'z', at: -d - 0.01, mid: neck / 2, len: L - neck, scrap: ['BloodBelly'], say: 'Off with the blood line' },
     ],
@@ -247,7 +253,7 @@ function squid(): PrepMaterialLook {
   body.name = 'Body';
   // Head and legs fanning toward the chef; the guts sac behind the head comes out with them.
   const parts: Array<BufferGeometry | [BufferGeometry, Matrix4]> = [];
-  parts.push([flat(new SphereGeometry(1, 12, 8), '#E2CFC2'), new Matrix4().makeScale(0.017, 0.012, 0.016).setPosition(0, 0.013, near + 0.012)]);
+  parts.push([flat(new SphereGeometry(1, seg2(12), seg2(8)), '#E2CFC2'), new Matrix4().makeScale(0.017, 0.012, 0.016).setPosition(0, 0.013, near + 0.012)]);
   for (let i = 0; i < 10; i++) {
     const long = i >= 8;
     const spread = ((long ? (i - 8.5) * 2 : i - 3.5) / 3.5) * 0.5;
@@ -263,7 +269,7 @@ function squid(): PrepMaterialLook {
   }
   const legs = new Mesh(weld(parts), squidSkin);
   legs.name = 'Legs';
-  const guts = new Mesh(new SphereGeometry(1, 10, 6).scale(0.015, 0.01, 0.022).translate(0, 0.012, near - 0.012), plain('#9C7A3C', 0.4));
+  const guts = new Mesh(new SphereGeometry(1, seg2(10), seg2(6)).scale(0.015, 0.01, 0.022).translate(0, 0.012, near - 0.012), plain('#9C7A3C', 0.4));
   guts.name = 'Guts';
   // Opened: the legs flat (geso), the body as one sheet with its skin over it.
   const aside = 0.085;

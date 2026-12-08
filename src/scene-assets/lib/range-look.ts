@@ -20,6 +20,7 @@ import { mergeBoxes, mergeGeometries } from './batch.js';
 import { prepMaterial, roundedBlock } from './neta-look.js';
 import { seeded, taperedTube } from './neta-paint.js';
 
+import { seg, seg2 } from './detail.js';
 /**
  * The gas range in the morning prep (stage 3), from putting things in the
  * pot: a pot each for the octopus (炊く, a high flame), the conger eel
@@ -71,20 +72,20 @@ export function createPot(id: PotId): Group {
   const wall = [[0.001, 0], [R - 0.008, 0], [R, 0.008], [R, H], [R + 0.004, H + 0.003], [R - t, H], [R - t, t + 0.006], [R - t - 0.008, t], [0.001, t]].map(
     ([r, y]) => new Vector2(r, y),
   );
-  const body = new Mesh(new LatheGeometry(wall, 32), aluminium);
+  const body = new Mesh(new LatheGeometry(wall, seg(32)), aluminium);
   body.name = 'Body';
   const handles = s.longHandle
-    ? new Mesh(new CylinderGeometry(0.011, 0.013, 0.14, 10).rotateZ(Math.PI / 2).translate(-R - 0.075, H * 0.8, 0), handleWood)
+    ? new Mesh(new CylinderGeometry(0.011, 0.013, 0.14, seg(10)).rotateZ(Math.PI / 2).translate(-R - 0.075, H * 0.8, 0), handleWood)
     : new Mesh(
         mergeGeometries([
-          [new TorusGeometry(0.02, 0.004, 6, 12, Math.PI), at(R + 0.002, H * 0.8, 0).multiply(new Matrix4().makeRotationY(-Math.PI / 2))],
-          [new TorusGeometry(0.02, 0.004, 6, 12, Math.PI), at(-R - 0.002, H * 0.8, 0).multiply(new Matrix4().makeRotationY(Math.PI / 2))],
+          [new TorusGeometry(0.02, 0.004, seg2(6), seg2(12), Math.PI), at(R + 0.002, H * 0.8, 0).multiply(new Matrix4().makeRotationY(-Math.PI / 2))],
+          [new TorusGeometry(0.02, 0.004, seg2(6), seg2(12), Math.PI), at(-R - 0.002, H * 0.8, 0).multiply(new Matrix4().makeRotationY(Math.PI / 2))],
         ]),
         aluminium,
       );
   handles.name = 'Handles';
   const liquid = new Mesh(
-    new CylinderGeometry(R - t - 0.001, R - t - 0.001, 0.002, 32),
+    new CylinderGeometry(R - t - 0.001, R - t - 0.001, 0.002, seg(32)),
     new MeshStandardMaterial({ color: s.liquid, roughness: 0.06, transparent: id === 'Octopus', opacity: id === 'Octopus' ? 0.6 : 1 }),
   );
   liquid.position.y = s.depth;
@@ -94,7 +95,7 @@ export function createPot(id: PotId): Group {
   for (let i = 0; i < 9; i++) {
     const a = rnd() * Math.PI * 2;
     const r = (0.2 + 0.7 * Math.sqrt(rnd())) * (R - 0.01);
-    parts.push([new SphereGeometry(0.003 + rnd() * 0.003, 6, 4), at(Math.cos(a) * r, 0.001, Math.sin(a) * r)]);
+    parts.push([new SphereGeometry(0.003 + rnd() * 0.003, seg2(6), seg2(4)), at(Math.cos(a) * r, 0.001, Math.sin(a) * r)]);
   }
   const bubbles = new Mesh(mergeGeometries(parts), bubbleMaterial);
   bubbles.name = 'Bubbles';
@@ -109,7 +110,7 @@ export function createFlame(radius = 0.036, count = 12): Mesh {
   const parts: Array<[BufferGeometry, Matrix4]> = [];
   for (let i = 0; i < count; i++) {
     const a = (i / count) * Math.PI * 2;
-    parts.push([new ConeGeometry(0.006, 0.022, 6).translate(0, 0.011, 0), at(Math.cos(a) * radius, 0, Math.sin(a) * radius)]);
+    parts.push([new ConeGeometry(0.006, 0.022, seg(6)).translate(0, 0.011, 0), at(Math.cos(a) * radius, 0, Math.sin(a) * radius)]);
   }
   const mesh = new Mesh(mergeGeometries(parts), flameMaterial);
   mesh.name = 'Flame';
@@ -211,7 +212,7 @@ function octopus(): IngredientLook {
       }
       parts.push([taperedTube(path, radii, 8, 0.75), new Matrix4()]);
     }
-    if (!ends) parts.push([new SphereGeometry(0.03, 16, 12).scale(1, 0.85, 1.15), at(0, 0.034, 0.008)]);
+    if (!ends) parts.push([new SphereGeometry(0.03, seg2(16), seg2(12)).scale(1, 0.85, 1.15), at(0, 0.034, 0.008)]);
     return mergeGeometries(parts);
   };
   const morphing = (ends: boolean): BufferGeometry => {
@@ -255,9 +256,9 @@ function abalone(): IngredientLook {
   const rim = tint('#4C4A3A', '#4A3520', 0.5);
   const root = new Group();
   root.name = 'AbalonePrepared';
-  const foot = new Mesh(new SphereGeometry(0.04, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.2, 0.6, 0.85), body.material);
+  const foot = new Mesh(new SphereGeometry(0.04, seg2(20), seg2(10), 0, Math.PI * 2, 0, Math.PI / 2).scale(1.2, 0.6, 0.85), body.material);
   foot.name = 'Foot';
-  const frill = new Mesh(new TorusGeometry(0.04, 0.006, 6, 28).rotateX(Math.PI / 2).scale(1.2, 1, 0.85).translate(0, 0.004, 0), rim.material);
+  const frill = new Mesh(new TorusGeometry(0.04, 0.006, seg2(6), seg2(28)).rotateX(Math.PI / 2).scale(1.2, 1, 0.85).translate(0, 0.004, 0), rim.material);
   frill.name = 'Rim';
   root.add(foot, frill);
   return { root, tints: [body, rim], top: 0.026, halfWidth: 0.05 };
@@ -265,7 +266,7 @@ function abalone(): IngredientLook {
 
 /** Hamaguri: a clam's shell half, a shallow dome (rim at y = 0, dome down), W wide and L long. */
 function clamHalf(W: number, L: number, H: number, up: boolean): BufferGeometry {
-  return new SphereGeometry(1, 14, 6, 0, Math.PI * 2, up ? 0 : Math.PI / 2, Math.PI / 2).scale(W / 2, H, L / 2);
+  return new SphereGeometry(1, seg2(14), seg2(6), 0, Math.PI * 2, up ? 0 : Math.PI / 2, Math.PI / 2).scale(W / 2, H, L / 2);
 }
 
 /** The clams' ring: eight round the middle, each lying outward (its hinge out), centred on the origin. */
@@ -293,9 +294,9 @@ function hamaguri(): IngredientLook {
   const bottom = clamHalf(CLAM_W, CLAM_L, CLAM_H, false).translate(0, CLAM_H, 0);
   // The lid's hinge at its outer end: the geometry runs back from it toward the middle.
   const lid = clamHalf(CLAM_W, CLAM_L, CLAM_H * 0.9, true).translate(0, 0, -CLAM_L / 2);
-  const closed = new SphereGeometry(1, 12, 6).scale(CLAM_W * 0.36, 0.0055, CLAM_L * 0.38).translate(0, CLAM_H * 0.85, 0);
-  const flat = new SphereGeometry(1, 14, 5).scale(CLAM_W * 0.48, 0.0032, CLAM_L * 0.46).translate(0, 0.0032, 0);
-  const gut = new SphereGeometry(1, 8, 5).scale(0.0055, 0.004, 0.0075);
+  const closed = new SphereGeometry(1, seg2(12), seg2(6)).scale(CLAM_W * 0.36, 0.0055, CLAM_L * 0.38).translate(0, CLAM_H * 0.85, 0);
+  const flat = new SphereGeometry(1, seg2(14), seg2(5)).scale(CLAM_W * 0.48, 0.0032, CLAM_L * 0.46).translate(0, 0.0032, 0);
+  const gut = new SphereGeometry(1, seg2(8), seg2(5)).scale(0.0055, 0.004, 0.0075);
   const root = new Group();
   root.name = 'HamaguriPrepared';
   const shells = new Group();
@@ -411,10 +412,10 @@ export function searBelly(): SearBelly {
   skewers.name = 'Skewers';
   // 26 cm skewers: through, their tips reach the far end and the rings stand 7 cm off the near end.
   for (const [i, spread] of [-0.012, 0, 0.012].entries()) {
-    const rod = new Mesh(new CylinderGeometry(0.0018, 0.0018, 0.26, 6).rotateX(Math.PI / 2), steel);
+    const rod = new Mesh(new CylinderGeometry(0.0018, 0.0018, 0.26, seg(6)).rotateX(Math.PI / 2), steel);
     rod.position.set(spread * 0.5, -BELLY_H / 2 + 0.008, 0.03);
     rod.rotation.y = spread * 1.2;
-    const ring = new Mesh(new TorusGeometry(0.008, 0.0016, 5, 12), steel);
+    const ring = new Mesh(new TorusGeometry(0.008, 0.0016, seg2(5), seg2(12)), steel);
     ring.position.set(spread * 0.5 + Math.sin(spread * 1.2) * 0.13, -BELLY_H / 2 + 0.008, BELLY_RINGS_Z);
     rod.name = `Skewer${i}`;
     ring.name = `Ring${i}`;

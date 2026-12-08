@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, Color, Matrix4, Vector3 } from '@iwsdk/core';
+import { seg } from './detail.js';
 
 /**
  * Small geometry kit for the neta: vertex-colour painting (patterns without
@@ -115,9 +116,10 @@ export function weld(parts: Array<BufferGeometry | [BufferGeometry, Matrix4]>): 
 export function taperedTube(
   path: Vector3[],
   radii: number[],
-  radial = 10,
+  sides = 10,
   flatten = 1,
 ): BufferGeometry {
+  const radial = seg(sides);
   const pos: number[] = [];
   const nor: number[] = [];
   const index: number[] = [];

@@ -15,6 +15,7 @@ import { mergeGeometries } from './batch.js';
 import { makeNetaMaterial, NetaPattern } from './neta-material.js';
 import { patterned } from './neta-paint.js';
 
+import { seg, seg2 } from './detail.js';
 /**
  * Shari-kiri (シャリ切り) on the back work table, the shop's way: the rice
  * from the gas rice cooker turned out into the hangiri, the awasezu (rice
@@ -60,12 +61,12 @@ export function createHangiri(): Group {
   const wall = [
     [0.001, 0], [R - 0.01, 0], [R, 0.004], [R + 0.002, H * 0.5], [R, H], [R - 0.012, H], [R - 0.012, 0.012],
   ].map(([r, y]) => new Vector2(r, y));
-  const tub = new Mesh(new LatheGeometry(wall, 40), cypress);
+  const tub = new Mesh(new LatheGeometry(wall, seg(40)), cypress);
   tub.name = 'Tub';
-  const floor = new Mesh(new CylinderGeometry(R - 0.012, R - 0.012, 0.004, 40), cypressInside);
+  const floor = new Mesh(new CylinderGeometry(R - 0.012, R - 0.012, 0.004, seg(40)), cypressInside);
   floor.position.y = 0.012;
   floor.name = 'Floor';
-  const hoop = new TorusGeometry(R + 0.004, 0.0035, 6, 48);
+  const hoop = new TorusGeometry(R + 0.004, 0.0035, seg2(6), seg2(48));
   const flat = new Matrix4().makeRotationX(Math.PI / 2);
   const hoops = new Mesh(
     mergeGeometries([
@@ -95,21 +96,21 @@ export function riceGeometry(state: 'mound' | 'spread', fill: number): BufferGeo
       ? [[0.001, RICE_MOUND_HEIGHT], [0.06, RICE_MOUND_HEIGHT - 0.004], [0.095, RICE_MOUND_HEIGHT - 0.016], [0.112, RICE_MOUND_HEIGHT * 0.55], [0.118, 0.012], [0.124, 0]]
       : [[0.001, RICE_SPREAD_HEIGHT * f], [0.07, RICE_SPREAD_HEIGHT * f * 0.96], [0.12, RICE_SPREAD_HEIGHT * f * 0.85], [0.145, RICE_SPREAD_HEIGHT * f * 0.55 + 0.004], [HANGIRI_RADIUS - 0.014, 0]];
   // From the rim up to the top (outward-facing normals); patterned: the shari material draws its grains per pixel from it.
-  return patterned(new LatheGeometry(pts.reverse().map(([r, y]) => new Vector2(r, y)), 36));
+  return patterned(new LatheGeometry(pts.reverse().map(([r, y]) => new Vector2(r, y)), seg(36)));
 }
 
 /** Shamoji: a wooden rice paddle. Origin at the grip on the handle; the blade points along -Z, flat side up. */
 export function createShamoji(): Group {
   const root = new Group();
   root.name = 'Shamoji';
-  const blade = new Mesh(new CylinderGeometry(0.042, 0.042, 0.007, 20), paddleWood);
+  const blade = new Mesh(new CylinderGeometry(0.042, 0.042, 0.007, seg(20)), paddleWood);
   blade.scale.set(1, 1, 1.25);
   blade.position.set(0, 0, -0.14);
   blade.name = 'Blade';
   const handle = new Mesh(
     mergeGeometries([
-      [new CylinderGeometry(0.011, 0.013, 0.12, 10).rotateX(Math.PI / 2), at(0, 0, -0.03)],
-      [new CylinderGeometry(0.018, 0.012, 0.03, 10).rotateX(Math.PI / 2), at(0, 0, -0.095)],
+      [new CylinderGeometry(0.011, 0.013, 0.12, seg(10)).rotateX(Math.PI / 2), at(0, 0, -0.03)],
+      [new CylinderGeometry(0.018, 0.012, 0.03, seg(10)).rotateX(Math.PI / 2), at(0, 0, -0.095)],
     ]),
     paddleWood,
   );
@@ -125,7 +126,7 @@ export function createShamoji(): Group {
 
 /** A scoop of shari on the paddle. */
 export function riceLumpGeometry(): BufferGeometry {
-  const g = new SphereGeometry(0.03, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+  const g = new SphereGeometry(0.03, seg2(14), seg2(10), 0, Math.PI * 2, 0, Math.PI / 2);
   g.scale(1, 0.55, 1.1);
   return patterned(g);
 }
@@ -137,18 +138,18 @@ export function createPitcher(): Group {
   const profile = [[0.001, 0], [0.045, 0], [0.058, 0.02], [0.064, 0.06], [0.066, 0.075], [0.06, 0.075], [0.058, 0.06], [0.052, 0.022], [0.04, 0.006], [0.001, 0.006]].map(
     ([r, y]) => new Vector2(r, y),
   );
-  const bowl = new Mesh(new LatheGeometry(profile, 28), enamel);
+  const bowl = new Mesh(new LatheGeometry(profile, seg(28)), enamel);
   bowl.name = 'Bowl';
-  const rim = new Mesh(new TorusGeometry(0.063, 0.003, 6, 32).rotateX(Math.PI / 2), enamelRim);
+  const rim = new Mesh(new TorusGeometry(0.063, 0.003, seg2(6), seg2(32)).rotateX(Math.PI / 2), enamelRim);
   rim.position.y = 0.075;
   rim.name = 'Rim';
-  const lip = new Mesh(new CylinderGeometry(0.016, 0.022, 0.03, 10, 1, true, Math.PI * 0.5, Math.PI).rotateX(-1.2), enamel);
+  const lip = new Mesh(new CylinderGeometry(0.016, 0.022, 0.03, seg(10), 1, true, Math.PI * 0.5, Math.PI).rotateX(-1.2), enamel);
   lip.position.set(0, 0.068, -0.068);
   lip.name = 'Lip';
-  const surface = new Mesh(new CylinderGeometry(0.058, 0.058, 0.002, 28), vinegar);
+  const surface = new Mesh(new CylinderGeometry(0.058, 0.058, 0.002, seg(28)), vinegar);
   surface.position.y = 0.055;
   surface.name = 'Vinegar';
-  const stream = new Mesh(new CylinderGeometry(0.004, 0.006, 1, 8), vinegar);
+  const stream = new Mesh(new CylinderGeometry(0.004, 0.006, 1, seg(8)), vinegar);
   stream.geometry.translate(0, -0.5, 0);
   stream.name = 'Stream';
   stream.visible = false;

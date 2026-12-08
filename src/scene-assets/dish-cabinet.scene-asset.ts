@@ -2,6 +2,7 @@ import { Color, CylinderGeometry, Group, Matrix4, MeshStandardMaterial } from '@
 import { CABINET_DEPTH, CABINET_HEIGHT, CABINET_WIDTH } from '../layout.js';
 import { type BoxPart, boxBatch, instances } from './lib/batch.js';
 
+import { seg } from './lib/detail.js';
 /**
  * Glass-door dish cabinet (shokki-dana) against the back wall, in the same
  * row as the sink: a wooden carcass with a cupboard of sliding wooden doors
@@ -76,8 +77,8 @@ export function createDishCabinet(): Group {
   root.add(boxBatch('CabinetGlass', glass, panes));
 
   // Dishes: plate stacks on the waist shelf and the top shelf, bowls in the middle.
-  const plateGeo = new CylinderGeometry(0.075, 0.06, 0.012, 20, 1);
-  const bowlGeo = new CylinderGeometry(0.05, 0.03, 0.045, 18, 1);
+  const plateGeo = new CylinderGeometry(0.075, 0.06, 0.012, seg(20), 1);
+  const bowlGeo = new CylinderGeometry(0.05, 0.03, 0.045, seg(18), 1);
   const plates: Matrix4[] = [];
   const plateColors: string[] = [];
   const stack = (x: number, y: number, n: number, color: string, scale = 1) => {

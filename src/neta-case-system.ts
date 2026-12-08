@@ -24,6 +24,7 @@ import {
   NETA_HOUSING_WIDTH,
 } from './layout.js';
 import { NETA, type NetaId } from './menu.js';
+import { sakuRemaining } from './scene-assets/lib/neta-look.js';
 import { stations } from './station-system.js';
 import { CaseItem, Held, StationKind } from './sushi-components.js';
 import { makeOrderCard, redrawOrderCard } from './order-card.js';
@@ -327,7 +328,10 @@ export class NetaCaseSystem extends createSystem({
         object.visible = left > 0 || v.container;
       } else if (v.body) {
         // A saku shortens from its far (cut) end; the end at the origin stays put.
-        v.body.scale.x = Math.max(0.06, left / def.stock);
+        // A fish's saku loses its head end slice by slice and keeps its tail.
+        const cut = sakuRemaining(neta, left, def.stock);
+        if (cut) (v.body as Mesh).geometry = cut.geometry;
+        v.body.scale.x = cut ? cut.share : Math.max(0.06, left / def.stock);
         object.visible = left > 0;
       }
     }
