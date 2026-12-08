@@ -61,11 +61,87 @@ export function roundedBlock(L: number, H: number, W: number, r: number): Buffer
 
 // ---------------------------------------------------------------- blocks
 
+/**
+ * How a fish's saku departs from a plain block, so the fish it came from
+ * shows. u runs 0..1 along the saku (0 the uncut end, 1 the tail, cut
+ * first); s runs -1..1 across it (+1 the skin side, +Z).
+ */
+interface SakuForm {
+  /** Height at its thickest (m). */
+  H: number;
+  /** Width and height along the saku, as fractions of the full ones. */
+  width: (u: number) => number;
+  height: (u: number) => number;
+  /** -1: the inner cut (-Z) stays straight and the skin side closes in; 0: both sides close in on the middle. */
+  anchor: -1 | 0;
+  /** How far the top falls across the saku, as a fraction of the height there. */
+  top: (s: number) => number;
+  /** Squareness of the cross-section (2 an oval, higher a rounded box). */
+  power: number;
+}
+
+/** A quarter of a round fish (節): the cut along the backbone straight, the skin side curving in to the tail, thinner toward the skin. */
+const quarterForm = (H: number, fall: number): SakuForm => ({
+  H,
+  width: (u) => 1 - 0.42 * u ** 1.6,
+  height: (u) => 1 - 0.2 * u ** 1.5,
+  anchor: -1,
+  top: (s) => 1 - fall * Math.max(0, s) ** 2,
+  power: 4,
+});
+
+/**
+ * The mid-sized and small fish; the rest (the tuna, cut from a big block)
+ * stay plain blocks. Each keeps the block's axes and its skin side, so the
+ * saku patterns of the neta material still fall where they should.
+ */
+const SAKU_FORMS: Partial<Record<NetaId, SakuForm>> = {
+  StripedJack: quarterForm(0.028, 0.2),
+  Yellowtail: quarterForm(0.028, 0.2),
+  Bonito: quarterForm(0.03, 0.25),
+  BonitoBelly: quarterForm(0.024, 0.3),
+  // A flounder's fillet (five-piece filleting): wide, flat and thin, thinning to the fin side.
+  Flounder: { H: 0.015, width: (u) => 1 - 0.45 * u ** 1.8, height: (u) => 1 - 0.3 * u ** 1.5, anchor: -1, top: (s) => 1 - 0.45 * Math.max(0, s) ** 2, power: 3.2 },
+  // The fin muscle: a thin narrow strip, closing at both ends.
+  Engawa: { H: 0.009, width: (u) => 0.55 + 0.45 * Math.sin(Math.PI * (0.15 + 0.7 * u)), height: () => 1, anchor: 0, top: (s) => 1 - 0.3 * s * s, power: 2.6 },
+  // Cured mackerel: a half fillet skin up, the outline of the fish, thickest along the backbone.
+  CuredMackerel: { H: 0.02, width: (u) => 0.3 + 0.7 * Math.sin(Math.PI * (0.3 + 0.7 * u)), height: (u) => 1 - 0.45 * u ** 1.4, anchor: 0, top: (s) => 1 - 0.5 * s * s, power: 2.6 },
+};
+
+/** A fish's saku in the block's place: x 0..L, its bottom on y = 0, within z ±W/2, its ends rounded off. */
+function fishSaku(L: number, W: number, f: SakuForm): BufferGeometry {
+  const r = 0.003;
+  const n = seg2(10);
+  const centre = (u: number) => (f.anchor * W * (1 - f.width(u))) / 2;
+  const sections: TubeSection[] = [];
+  const alongs: number[] = [];
+  for (let i = 0; i <= n; i++) {
+    const u = i / n;
+    const x = L * u;
+    const fromEnd = Math.min(x, L - x);
+    const end = fromEnd >= r ? 1 : Math.max(0.6, Math.sqrt(1 - ((r - fromEnd) / r) ** 2));
+    const h = (f.H * f.height(u) * end) / 2;
+    // The loft sweeps along its z and is then turned onto x: its x is the saku's -z.
+    sections.push({ z: x, halfW: (W / 2) * f.width(u) * end, hUp: h, hDown: h, cx: -centre(u), cy: h, power: f.power });
+    alongs.push(x);
+  }
+  const g = LoftSurface.tube(sections).build(alongs, seg2(14), true).rotateY(Math.PI / 2);
+  const pos = g.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) {
+    const u = Math.min(1, Math.max(0, pos.getX(i) / L));
+    const s = Math.min(1, Math.max(-1, (pos.getZ(i) - centre(u)) / ((W / 2) * f.width(u))));
+    pos.setY(i, pos.getY(i) * f.top(s));
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 function sakuBody(id: NetaId): { geometry: BufferGeometry; pattern: number; dims: Dims } {
   const W = NETA[id].look.width - 0.006;
-  const H = 0.028;
+  const form = SAKU_FORMS[id];
+  const H = form ? form.H : 0.028;
   return {
-    geometry: patterned(roundedBlock(SAKU_LENGTH, H, W, 0.003)),
+    geometry: patterned(form ? fishSaku(SAKU_LENGTH, W, form) : roundedBlock(SAKU_LENGTH, H, W, 0.003)),
     pattern: SAKU_PATTERN[NETA[id].look.pattern] ?? NetaPattern.SakuPlain,
     dims: [SAKU_LENGTH, H, W],
   };
