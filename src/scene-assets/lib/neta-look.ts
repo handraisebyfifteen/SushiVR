@@ -63,16 +63,17 @@ export function roundedBlock(L: number, H: number, W: number, r: number): Buffer
 
 /**
  * How a fish's saku departs from a plain block, so the fish it came from
- * shows. u runs 0..1 along the saku (0 the uncut end, 1 the tail, cut
- * first); s runs -1..1 across it (+1 the skin side, +Z).
+ * shows. t runs 0..1 along the saku from its head end (cut first: the
+ * user's shop) to its tail (never served: the staff's meal); s runs -1..1
+ * across it (+1 the skin side).
  */
 interface SakuForm {
   /** Height at its thickest (m). */
   H: number;
   /** Width and height along the saku, as fractions of the full ones. */
-  width: (u: number) => number;
-  height: (u: number) => number;
-  /** -1: the inner cut (-Z) stays straight and the skin side closes in; 0: both sides close in on the middle. */
+  width: (t: number) => number;
+  height: (t: number) => number;
+  /** -1: the inner cut stays straight and the skin side closes in; 0: both sides close in on the middle. */
   anchor: -1 | 0;
   /** How far the top falls across the saku, as a fraction of the height there. */
   top: (s: number) => number;
@@ -108,32 +109,77 @@ const SAKU_FORMS: Partial<Record<NetaId, SakuForm>> = {
   CuredMackerel: { H: 0.02, width: (u) => 0.3 + 0.7 * Math.sin(Math.PI * (0.3 + 0.7 * u)), height: (u) => 1 - 0.45 * u ** 1.4, anchor: 0, top: (s) => 1 - 0.5 * s * s, power: 2.6 },
 };
 
+/** The tail's share of a fish's saku that is never cut for a customer. */
+const SAKU_TAIL = 0.15;
+
+interface SakuLay {
+  /** The head end at x = 0 instead of x = L (the case's: head at L, the cut end). */
+  headAtStart?: boolean;
+  /** The side that stays straight: -1 (-Z, the skin side at +Z: the case's) or 1. */
+  straight?: 1 | -1;
+  /** Only this share of the length from x = 0, stretched over the whole of it: the body's x scale then shows it true. */
+  upTo?: number;
+}
+
 /** A fish's saku in the block's place: x 0..L, its bottom on y = 0, within z ±W/2, its ends rounded off. */
-function fishSaku(L: number, W: number, f: SakuForm): BufferGeometry {
+function fishSaku(L: number, H: number, W: number, f: SakuForm, lay: SakuLay = {}): BufferGeometry {
   const r = 0.003;
   const n = seg2(10);
-  const centre = (u: number) => (f.anchor * W * (1 - f.width(u))) / 2;
+  const straight = lay.straight ?? -1;
+  const share = lay.upTo ?? 1;
+  const end = L * share;
+  const fromHead = (x: number) => Math.min(1, Math.max(0, lay.headAtStart ? x / L : 1 - x / L));
+  const centre = (t: number) => (-f.anchor * straight * W * (1 - f.width(t))) / 2;
   const sections: TubeSection[] = [];
   const alongs: number[] = [];
   for (let i = 0; i <= n; i++) {
-    const u = i / n;
-    const x = L * u;
-    const fromEnd = Math.min(x, L - x);
-    const end = fromEnd >= r ? 1 : Math.max(0.6, Math.sqrt(1 - ((r - fromEnd) / r) ** 2));
-    const h = (f.H * f.height(u) * end) / 2;
+    const x = (end * i) / n;
+    const t = fromHead(x);
+    const fromEnd = Math.min(x, end - x);
+    const round = fromEnd >= r ? 1 : Math.max(0.6, Math.sqrt(1 - ((r - fromEnd) / r) ** 2));
+    const h = (H * f.height(t) * round) / 2;
     // The loft sweeps along its z and is then turned onto x: its x is the saku's -z.
-    sections.push({ z: x, halfW: (W / 2) * f.width(u) * end, hUp: h, hDown: h, cx: -centre(u), cy: h, power: f.power });
+    sections.push({ z: x, halfW: (W / 2) * f.width(t) * round, hUp: h, hDown: h, cx: -centre(t), cy: h, power: f.power });
     alongs.push(x);
   }
   const g = LoftSurface.tube(sections).build(alongs, seg2(14), true).rotateY(Math.PI / 2);
   const pos = g.getAttribute('position');
   for (let i = 0; i < pos.count; i++) {
-    const u = Math.min(1, Math.max(0, pos.getX(i) / L));
-    const s = Math.min(1, Math.max(-1, (pos.getZ(i) - centre(u)) / ((W / 2) * f.width(u))));
-    pos.setY(i, pos.getY(i) * f.top(s));
+    const t = fromHead(pos.getX(i));
+    const s = Math.min(1, Math.max(-1, (pos.getZ(i) - centre(t)) / ((W / 2) * f.width(t))));
+    pos.setY(i, pos.getY(i) * f.top(-straight * s));
+    pos.setX(i, pos.getX(i) / share);
   }
   g.computeVertexNormals();
   return g;
+}
+
+/** A fish's saku as the morning prep lays it out (any size), or null for a neta that stays a plain block. */
+export function fishSakuGeometry(id: NetaId, L: number, H: number, W: number, lay: SakuLay = {}): BufferGeometry | null {
+  const form = SAKU_FORMS[id];
+  return form ? patterned(fishSaku(L, H, W, form, lay)) : null;
+}
+
+const remaining = new Map<string, { geometry: BufferGeometry; share: number }>();
+
+/**
+ * A fish's saku in the case with `left` of its `stock` slices still on it:
+ * cut away from the head end, its tail kept to the last. `share` is the x
+ * scale of the case item's Body that shows the geometry true (and what the
+ * board measures the saku by). Null for a plain block, which just shortens.
+ */
+export function sakuRemaining(id: NetaId, left: number, stock: number): { geometry: BufferGeometry; share: number } | null {
+  const form = SAKU_FORMS[id];
+  if (!form || NETA[id].look.shape !== 'saku') return null;
+  const key = `${id}:${left}/${stock}`;
+  let cut = remaining.get(key);
+  if (!cut) {
+    const share = SAKU_TAIL + (1 - SAKU_TAIL) * Math.min(1, Math.max(0, left / stock));
+    const whole = share === 1;
+    cut = { geometry: whole ? caseLook(id).geometry : patterned(fishSaku(SAKU_LENGTH, form.H, NETA[id].look.width - 0.006, form, { upTo: share })), share };
+    remaining.set(key, cut);
+  }
+  return cut;
 }
 
 function sakuBody(id: NetaId): { geometry: BufferGeometry; pattern: number; dims: Dims } {
@@ -141,7 +187,7 @@ function sakuBody(id: NetaId): { geometry: BufferGeometry; pattern: number; dims
   const form = SAKU_FORMS[id];
   const H = form ? form.H : 0.028;
   return {
-    geometry: patterned(form ? fishSaku(SAKU_LENGTH, W, form) : roundedBlock(SAKU_LENGTH, H, W, 0.003)),
+    geometry: patterned(form ? fishSaku(SAKU_LENGTH, H, W, form) : roundedBlock(SAKU_LENGTH, H, W, 0.003)),
     pattern: SAKU_PATTERN[NETA[id].look.pattern] ?? NetaPattern.SakuPlain,
     dims: [SAKU_LENGTH, H, W],
   };

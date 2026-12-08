@@ -14,7 +14,7 @@ import {
   Vector3,
 } from '@iwsdk/core';
 import type { NetaId } from '../../menu.js';
-import { prepMaterial, roundedBlock } from './neta-look.js';
+import { fishSakuGeometry, prepMaterial, roundedBlock } from './neta-look.js';
 import { paint, patterned, taperedTube, weld } from './neta-paint.js';
 import type { PrepMaterialLook, PrepStep } from './prep-look.js';
 
@@ -303,7 +303,10 @@ function filletParts(root: Group, f: FilletSpec, materials: Partial<Record<NetaI
   for (const s of f.saku) {
     // Its +z side (the pattern's skin side) faces out from the middle line, or in toward it.
     const flip = s.skinOut ? s.side < 0 : s.side > 0;
-    const g = sakuBlock(f.L, s.H, s.W, { tail: f.tail, fixed: s.skinOut ? -1 : 1, thickEnd: flip ? 'end' : 'start' });
+    // The same shape as the saku in the case, where the neta has one.
+    const g =
+      fishSakuGeometry(s.neta, f.L, s.H, s.W, { headAtStart: !flip, straight: s.skinOut ? -1 : 1 }) ??
+      sakuBlock(f.L, s.H, s.W, { tail: f.tail, fixed: s.skinOut ? -1 : 1, thickEnd: flip ? 'end' : 'start' });
     const mesh = named(new Mesh(g, materials[s.neta]!), s.name, false);
     mesh.rotation.y = flip ? Math.PI : 0;
     mesh.position.set(f.cx + (flip ? f.L / 2 : -f.L / 2), 0.0024, f.cz + (s.side * s.W) / 2);
