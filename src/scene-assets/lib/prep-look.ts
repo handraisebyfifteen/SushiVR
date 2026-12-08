@@ -211,8 +211,8 @@ function bonitoHalf(): PrepMaterialLook {
         shift: [...back.map((p): [string, number, number] => [p, d, 0]), ...belly.map((p): [string, number, number] => [p, -d, 0])],
       },
       { kind: 'cut', axis: 'z', at: d + 0.01, mid: 0, len: L, scrap: ['BloodBack'], say: 'Off with the blood line' },
-      // Shaved, not pulled: pulling the skin splits bonito flesh.
-      { kind: 'cut', axis: 'z', at: d + 0.029, mid: 0, len: L, low: true, scrap: ['SkinBack'], say: 'Shave the skin off, flat' },
+      // Shaved, not pulled: pulling the skin splits bonito flesh. Down the middle of the back, which narrows to the tail.
+      { kind: 'cut', axis: 'z', at: d + 0.026, mid: 0, len: L, low: true, scrap: ['SkinBack'], say: 'Shave the skin off, flat' },
       { kind: 'cut', axis: 'x', at: -L / 2 + neck, mid: -d - 0.024, len: 0.06, scrap: ['Neck'], say: 'Off with the hard skin' },
       { kind: 'cut', axis: 'z', at: -d - 0.01, mid: neck / 2, len: L - neck, scrap: ['BloodBelly'], say: 'Off with the blood line' },
     ],
