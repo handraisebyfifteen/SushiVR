@@ -248,6 +248,7 @@ export function bevelBox(
   bevel = 0.01,
   cornerRadius?: number,
   curveSegments = 2,
+  bevelSegments = 1,
 ): BufferGeometry {
   const b = Math.max(
     1e-4,
@@ -268,7 +269,7 @@ export function bevelBox(
       bevelThickness: b,
       bevelSize: b,
       bevelOffset: 0,
-      bevelSegments: 1,
+      bevelSegments,
       curveSegments,
       steps: 1,
     },

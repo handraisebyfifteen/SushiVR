@@ -104,8 +104,9 @@ function indexed(pos: number[], idx: number[]): BufferGeometry {
   return g;
 }
 
-/** The skin between angles a..b over the stations (n steps), facing out. */
-export function shell(st: Sta[], a: number, b: number, n: number, grow = 0): BufferGeometry {
+/** The skin between angles a..b over the stations (`steps` round it, times the model detail), facing out. */
+export function shell(st: Sta[], a: number, b: number, steps: number, grow = 0): BufferGeometry {
+  const n = seg(steps);
   const pos: number[] = [];
   const idx: number[] = [];
   for (const s of st) {
@@ -147,7 +148,8 @@ function strip(st: Sta[], edge: (s: Sta, k: 0 | 1, out: Vector3) => Vector3, wan
 }
 
 /** An end of a body piece: a fan from (x, t, 0) over the angles a..b, facing `want` (±X). */
-export function cap(s: Sta, a: number, b: number, n: number, want: Vector3): BufferGeometry {
+export function cap(s: Sta, a: number, b: number, steps: number, want: Vector3): BufferGeometry {
+  const n = seg(steps);
   const pos: number[] = [s.x, s.t, 0];
   const idx: number[] = [];
   for (let j = 0; j <= n; j++) {

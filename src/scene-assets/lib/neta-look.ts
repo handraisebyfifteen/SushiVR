@@ -17,7 +17,7 @@ import { bevelBox, LoftSurface, type TubeSection } from './hardsurface.js';
 import { makeNetaMaterial, type NetaMaterial, NetaPattern } from './neta-material.js';
 import { flat, paint, patterned, seeded, taperedTube, weld } from './neta-paint.js';
 
-import { seg, seg2 } from './detail.js';
+import { DETAIL, seg, seg2 } from './detail.js';
 /**
  * How every neta looks, built from its look values in src/menu.ts. The
  * shapes carry few triangles; the neta material (neta-material.ts) paints
@@ -49,7 +49,7 @@ const SAKU_PATTERN: Partial<Record<Pattern, number>> = {
 
 /** A box with softly rounded edges, exactly L x H x W, from x = 0, y = 0, centred in z. */
 export function roundedBlock(L: number, H: number, W: number, r: number): BufferGeometry {
-  const g = bevelBox(L, H, W, r, r, 2);
+  const g = bevelBox(L, H, W, r, r, seg2(2), Math.max(1, Math.round(Math.sqrt(DETAIL))));
   g.computeBoundingBox();
   const b = g.boundingBox!;
   g.translate(-(b.min.x + b.max.x) / 2, -(b.min.y + b.max.y) / 2, -(b.min.z + b.max.z) / 2);
@@ -736,7 +736,7 @@ const SLICE_THICK = 0.006;
  */
 function sliceSlab(L: number, th: number, W: number): BufferGeometry {
   const r = 0.003;
-  const n = 24;
+  const n = seg2(24);
   const sections: TubeSection[] = [];
   const alongs: number[] = [];
   for (let i = 0; i <= n; i++) {
@@ -747,7 +747,7 @@ function sliceSlab(L: number, th: number, W: number): BufferGeometry {
     sections.push({ z, halfW: (W / 2) * (0.9 + 0.1 * end), hUp: (thick / 2) * end, hDown: (thick / 2) * end, cy: thick / 2, power: 3.2 });
     alongs.push(z);
   }
-  return LoftSurface.tube(sections).build(alongs, 20, true).rotateY(Math.PI / 2);
+  return LoftSurface.tube(sections).build(alongs, seg2(20), true).rotateY(Math.PI / 2);
 }
 
 /** What a nigiri's topping looks like for this neta (case pieces are their own topping). */
