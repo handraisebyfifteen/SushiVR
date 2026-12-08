@@ -8,6 +8,7 @@ import { tamagoMakings } from './tamago-look.js';
 import { flounder, hamachiHalf, stripedJack, wholeAji, wholeSaba } from './fillet-look.js';
 import { ingredientLook } from './range-look.js';
 
+import { seg2 } from './detail.js';
 /**
  * The fish of the morning delivery as they come out of the ice box (paper,
  * then plastic, round each), and the work each takes. A material is a group
@@ -247,7 +248,7 @@ function squid(): PrepMaterialLook {
   body.name = 'Body';
   // Head and legs fanning toward the chef; the guts sac behind the head comes out with them.
   const parts: Array<BufferGeometry | [BufferGeometry, Matrix4]> = [];
-  parts.push([flat(new SphereGeometry(1, 12, 8), '#E2CFC2'), new Matrix4().makeScale(0.017, 0.012, 0.016).setPosition(0, 0.013, near + 0.012)]);
+  parts.push([flat(new SphereGeometry(1, seg2(12), seg2(8)), '#E2CFC2'), new Matrix4().makeScale(0.017, 0.012, 0.016).setPosition(0, 0.013, near + 0.012)]);
   for (let i = 0; i < 10; i++) {
     const long = i >= 8;
     const spread = ((long ? (i - 8.5) * 2 : i - 3.5) / 3.5) * 0.5;
@@ -263,7 +264,7 @@ function squid(): PrepMaterialLook {
   }
   const legs = new Mesh(weld(parts), squidSkin);
   legs.name = 'Legs';
-  const guts = new Mesh(new SphereGeometry(1, 10, 6).scale(0.015, 0.01, 0.022).translate(0, 0.012, near - 0.012), plain('#9C7A3C', 0.4));
+  const guts = new Mesh(new SphereGeometry(1, seg2(10), seg2(6)).scale(0.015, 0.01, 0.022).translate(0, 0.012, near - 0.012), plain('#9C7A3C', 0.4));
   guts.name = 'Guts';
   // Opened: the legs flat (geso), the body as one sheet with its skin over it.
   const aside = 0.085;

@@ -15,6 +15,7 @@ import {
   RUB_WIPE_BOARD,
 } from './tuning.js';
 
+import { seg } from './scene-assets/lib/detail.js';
 const COLOR_UNWASHED = new Color('#8C8C8C');
 const COLOR_TOWEL = new Color('#F2D35B');
 const COLOR_WET = new Color('#5FB8FF');
@@ -61,7 +62,7 @@ export class HygieneSystem extends createSystem({}) {
 
     const makeRing = (name: string) => {
       const ring = new Mesh(
-        new RingGeometry(0.028, 0.038, 24),
+        new RingGeometry(0.028, 0.038, seg(24)),
         new MeshBasicMaterial({ color: COLOR_UNWASHED, transparent: true, opacity: 0.85 }),
       );
       ring.name = name;

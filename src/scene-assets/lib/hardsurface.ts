@@ -34,6 +34,7 @@ import {
   Vector3,
 } from '@iwsdk/core';
 
+import { seg } from './detail.js';
 /* ------------------------------------------------------------------ *
  * Deterministic pseudo-randomness
  * ------------------------------------------------------------------ */
@@ -533,7 +534,7 @@ export class LoftSurface {
    */
   build(
     alongs: number[],
-    segments = 32,
+    segments = seg(32),
     caps: boolean | { start?: boolean; end?: boolean } = {
       start: true,
       end: true,

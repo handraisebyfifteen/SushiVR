@@ -18,6 +18,7 @@ import { prepMaterial, roundedBlock } from './neta-look.js';
 import { paint, patterned, taperedTube, weld } from './neta-paint.js';
 import type { PrepMaterialLook, PrepStep } from './prep-look.js';
 
+import { seg, seg2 } from './detail.js';
 /**
  * Stage 4's fish (the user's shop: mid-sized fish come whole, big ones as
  * only what the case takes): a whole striped jack (三枚おろし), a whole
@@ -207,7 +208,7 @@ export function plate(points: Array<[number, number]>, y: number, color: string,
 export function eye(r: number, dir: Vector3, ring: string): BufferGeometry {
   const pupil = new Color('#111214');
   const iris = new Color(ring);
-  return paint(new SphereGeometry(r, 12, 8), (_p, n, out) => out.copy(n.dot(dir) > 0.55 ? pupil : iris));
+  return paint(new SphereGeometry(r, seg2(12), seg2(8)), (_p, n, out) => out.copy(n.dot(dir) > 0.55 ? pupil : iris));
 }
 
 /** A rounded block like a case saku (x 0..L, y 0..H, z ±W/2), tapering toward one end on its outer side. */
@@ -263,7 +264,7 @@ function bellyBones(L: number, W: number): BufferGeometry {
 
 /** A pin bone, standing out of the flesh, leaning toward the head. */
 function pinBone(): BufferGeometry {
-  const g = new CylinderGeometry(0.0007, 0.0013, PIN_LENGTH, 6, 1);
+  const g = new CylinderGeometry(0.0007, 0.0013, PIN_LENGTH, seg(6), 1);
   g.translate(0, PIN_LENGTH / 2, 0);
   g.rotateZ(0.45);
   return paint(g, (_p, _n, out) => out.set('#F3EFE7'));
@@ -430,7 +431,7 @@ function roundFish(o: RoundFish): PrepMaterialLook {
   ]);
   fish.add(named(new Mesh(boneGeo, mat), 'Bone'));
   const gs = at(JACK, -0.075);
-  const guts = new SphereGeometry(1, 12, 8).scale(0.03, 0.011, 0.013);
+  const guts = new SphereGeometry(1, seg2(12), seg2(8)).scale(0.03, 0.011, 0.013);
   const gutsGeo = paint(guts, (p, _n, out) => out.set(p.x > 0.012 ? '#B79A4E' : '#6E2A23'));
   fish.add(named(new Mesh(gutsGeo, mat), 'Guts', false));
   fish.children[fish.children.length - 1].position.set(-0.075, gs.t, gs.w * 0.82);
@@ -754,7 +755,7 @@ export function flounder(): PrepMaterialLook {
   ]);
   fish.add(named(new Mesh(boneGeo, mat), 'Bone'));
   const gs = at(FLAT, -0.112);
-  const gutsGeo = paint(new SphereGeometry(1, 12, 8).scale(0.016, 0.007, 0.018), (p, _n, out) => out.set(p.z > 0.006 ? '#B49A52' : '#6B2A24'));
+  const gutsGeo = paint(new SphereGeometry(1, seg2(12), seg2(8)).scale(0.016, 0.007, 0.018), (p, _n, out) => out.set(p.z > 0.006 ? '#B49A52' : '#6B2A24'));
   const guts = named(new Mesh(gutsGeo, mat), 'Guts', false);
   guts.position.set(-0.114, gs.t, 0.03);
   fish.add(guts);
@@ -949,7 +950,7 @@ export function createFishBox(width: number, depth: number, height: number, iceT
 /** The scaler (鱗取り): origin at its grip, the toothed head along -Z, the handle behind (+Z). */
 export function createScaler(): Group {
   const root = named(new Group(), 'Scaler');
-  const handle = named(new Mesh(new CylinderGeometry(0.009, 0.01, 0.1, 10, 1), lightWood), 'Handle');
+  const handle = named(new Mesh(new CylinderGeometry(0.009, 0.01, 0.1, seg(10), 1), lightWood), 'Handle');
   handle.rotation.x = Math.PI / 2;
   handle.position.set(0, 0.01, 0.055);
   const head = named(new Mesh(roundedBlock(0.06, 0.012, 0.034, 0.003), steel), 'Head');
@@ -976,10 +977,10 @@ export function createDeba(): Group {
   const blade = new ExtrudeGeometry(outline, { depth: 0.005, bevelEnabled: false });
   blade.rotateX(-Math.PI / 2);
   root.add(named(new Mesh(blade, steel), 'Blade'));
-  const handle = named(new Mesh(new CylinderGeometry(0.012, 0.014, 0.12, 10, 1), darkWood), 'Handle');
+  const handle = named(new Mesh(new CylinderGeometry(0.012, 0.014, 0.12, seg(10), 1), darkWood), 'Handle');
   handle.rotation.z = Math.PI / 2;
   handle.position.set(-0.07, 0.006, 0.0);
-  const bolster = named(new Mesh(new CylinderGeometry(0.013, 0.013, 0.012, 10, 1), horn), 'Bolster');
+  const bolster = named(new Mesh(new CylinderGeometry(0.013, 0.013, 0.012, seg(10), 1), horn), 'Bolster');
   bolster.rotation.z = Math.PI / 2;
   bolster.position.set(-0.006, 0.006, 0);
   root.add(handle, bolster);
@@ -1000,7 +1001,7 @@ export function createTweezers(): Group {
 
 /** The tap's water: a thin column from the spout down, origin at its top. */
 export function createWaterStream(length: number): Mesh {
-  const g = new CylinderGeometry(0.004, 0.005, length, 8, 1);
+  const g = new CylinderGeometry(0.004, 0.005, length, seg(8), 1);
   g.translate(0, -length / 2, 0);
   return named(new Mesh(g, water), 'TapWater');
 }

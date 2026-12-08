@@ -17,6 +17,7 @@ import { bevelBox, LoftSurface, type TubeSection } from './hardsurface.js';
 import { makeNetaMaterial, type NetaMaterial, NetaPattern } from './neta-material.js';
 import { flat, paint, patterned, seeded, taperedTube, weld } from './neta-paint.js';
 
+import { seg, seg2 } from './detail.js';
 /**
  * How every neta looks, built from its look values in src/menu.ts. The
  * shapes carry few triangles; the neta material (neta-material.ts) paints
@@ -88,7 +89,7 @@ function tentacleBody(): { geometry: BufferGeometry; pattern: number; dims: Dims
     radii.push(r);
   }
   const parts: Array<BufferGeometry | [BufferGeometry, Matrix4]> = [patterned(taperedTube(path, radii, 12, 0.75))];
-  const sucker = flat(new SphereGeometry(0.0042, 6, 4), '#E9C9C0');
+  const sucker = flat(new SphereGeometry(0.0042, seg2(6), seg2(4)), '#E9C9C0');
   for (let i = 0; i < 9; i++) {
     const k = Math.round((0.06 + i * 0.1) * steps);
     const r = radii[k];
@@ -102,7 +103,7 @@ function tentacleBody(): { geometry: BufferGeometry; pattern: number; dims: Dims
 function shellBody(id: NetaId): { geometry: BufferGeometry; pattern: number; dims: Dims } {
   const L = 0.095;
   const W = NETA[id].look.width - 0.006;
-  const g = new SphereGeometry(1, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+  const g = new SphereGeometry(1, seg2(28), seg2(10), 0, Math.PI * 2, 0, Math.PI / 2);
   g.scale(L / 2, 0.024, W / 2);
   g.translate(L / 2, 0, 0);
   return { geometry: patterned(g), pattern: NetaPattern.Abalone, dims: [L, 0.024, W] };
@@ -131,17 +132,17 @@ function shape(g: BufferGeometry, length: number, taper: number, bend: number): 
 }
 
 function filletPiece(id: NetaId): BufferGeometry {
-  return patterned(shape(new BoxGeometry(0.028, 0.006, 0.072, 3, 1, 10), 0.072, 0.4, 0.003));
+  return patterned(shape(new BoxGeometry(0.028, 0.006, 0.072, seg2(3), 1, seg2(10)), 0.072, 0.4, 0.003));
 }
 
 function prawnPiece(id: NetaId): BufferGeometry {
   const L = 0.062;
-  const tail = paint(new BoxGeometry(0.02, 0.003, 0.014, 3, 1, 2), (p, _n, out) => {
+  const tail = paint(new BoxGeometry(0.02, 0.003, 0.014, seg2(3), 1, seg2(2)), (p, _n, out) => {
     out.set(NETA[id].look.color2);
     if (p.z > 0.004) out.multiplyScalar(0.6);
   });
   return weld([
-    patterned(shape(new BoxGeometry(0.034, 0.005, L, 3, 1, 10), L, 0.45, 0.002)),
+    patterned(shape(new BoxGeometry(0.034, 0.005, L, seg2(3), 1, seg2(10)), L, 0.45, 0.002)),
     [tail, new Matrix4().makeTranslation(0, 0.001, L / 2 + 0.005)],
   ]);
 }
@@ -155,7 +156,7 @@ function wholePrawnPiece(): BufferGeometry {
     path.push(new Vector3(Math.sin(t * 2.2) * 0.009, 0.0075 + 0.002 * Math.sin(t * Math.PI), -0.034 + t * 0.064));
     radii.push(t < 0.3 ? 0.0085 : 0.0085 - 0.005 * ((t - 0.3) / 0.7));
   }
-  const tail = flat(new SphereGeometry(1, 8, 4).scale(0.009, 0.0016, 0.008), '#4A6075');
+  const tail = flat(new SphereGeometry(1, seg2(8), seg2(4)).scale(0.009, 0.0016, 0.008), '#4A6075');
   return weld([patterned(taperedTube(path, radii, 10, 0.85)), [tail, new Matrix4().makeTranslation(Math.sin(2.2) * 0.009, 0.004, 0.034)]]);
 }
 
@@ -168,16 +169,16 @@ function shrimpPiece(): BufferGeometry {
     path.push(new Vector3(Math.sin(t * Math.PI) * 0.006, r * 0.65, -0.027 + t * 0.054));
     radii.push(r);
   }
-  const tail = flat(new SphereGeometry(1, 6, 4).scale(0.005, 0.0015, 0.004), '#D8432D');
+  const tail = flat(new SphereGeometry(1, seg2(6), seg2(4)).scale(0.005, 0.0015, 0.004), '#D8432D');
   return weld([patterned(taperedTube(path, radii, 8, 0.65)), [tail, new Matrix4().makeTranslation(0, 0.002, 0.03)]]);
 }
 
 function scallopPiece(): BufferGeometry {
-  return patterned(new SphereGeometry(1, 16, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.017, 0.009, 0.015));
+  return patterned(new SphereGeometry(1, seg2(16), seg2(5), 0, Math.PI * 2, 0, Math.PI / 2).scale(0.017, 0.009, 0.015));
 }
 
 function tonguePiece(): BufferGeometry {
-  return patterned(shape(new BoxGeometry(0.03, 0.005, 0.058, 3, 1, 10), 0.058, 0.55, 0.003));
+  return patterned(shape(new BoxGeometry(0.03, 0.005, 0.058, seg2(3), 1, seg2(10)), 0.058, 0.55, 0.003));
 }
 
 /** Squid legs (geso), opened flat: four legs side by side, suckers underneath, joined at the head end. */
@@ -194,7 +195,7 @@ function gesoPiece(): BufferGeometry {
     }
     parts.push(flat(taperedTube(path, radii, 6, 0.6), i % 2 ? '#EADFD3' : '#E4D6C9'));
   }
-  const sucker = flat(new SphereGeometry(0.0011, 4, 3), '#C99C8C');
+  const sucker = flat(new SphereGeometry(0.0011, seg2(4), seg2(3)), '#C99C8C');
   for (let i = 0; i < 4; i++) {
     for (let k = 1; k < 7; k++) {
       parts.push([sucker, new Matrix4().makeTranslation((i - 1.5) * 0.0062 * (1 + (0.5 * k) / 7), 0.0006, -0.026 + (k / 7) * 0.054)]);
@@ -204,7 +205,7 @@ function gesoPiece(): BufferGeometry {
 }
 
 function eelPiece(): BufferGeometry {
-  return patterned(shape(new BoxGeometry(0.034, 0.008, 0.085, 2, 1, 8), 0.085, 0.25, 0.003));
+  return patterned(shape(new BoxGeometry(0.034, 0.008, 0.085, seg2(2), 1, seg2(8)), 0.085, 0.25, 0.003));
 }
 
 /** One halved, seasoned fried-tofu pouch lying flat, as they are stacked in the case. */
@@ -222,7 +223,7 @@ export function inariShapes(): { open: BufferGeometry; plump: BufferGeometry; ri
   return {
     open: pillow(0.019, 0.0045, 0.03, 0.7),
     plump: pillow(0.019, 0.0135, 0.031, 0.5),
-    rice: paint(new SphereGeometry(1, 12, 8).scale(0.0145, 0.0095, 0.003), (_p, _n, out) => out.set('#F6F2EA')).translate(0, 0.0125, 0.03),
+    rice: paint(new SphereGeometry(1, seg2(12), seg2(8)).scale(0.0145, 0.0095, 0.003), (_p, _n, out) => out.set('#F6F2EA')).translate(0, 0.0125, 0.03),
     // The mouth folded under at the +Z end: a soft lip of pouch.
     fold: pillow(0.0175, 0.011, 0.0045, 0.6).translate(0, 0.001, 0.029),
   };
@@ -234,7 +235,7 @@ export function inariShapes(): { open: BufferGeometry; plump: BufferGeometry; ri
  * bottom and the gentle wrinkles of simmered fried tofu.
  */
 function pillow(hx: number, hy: number, hz: number, squareness: number): BufferGeometry {
-  const g = new SphereGeometry(1, 28, 18);
+  const g = new SphereGeometry(1, seg2(28), seg2(18));
   const pos = g.getAttribute('position');
   const e = 0.35 + 0.65 * squareness;
   const v = new Vector3();
@@ -272,7 +273,7 @@ function uniLobe(): BufferGeometry {
 }
 
 function roeBead(): BufferGeometry {
-  return patterned(new SphereGeometry(0.003, 8, 6).translate(0, 0.003, 0));
+  return patterned(new SphereGeometry(0.003, seg2(8), seg2(6)).translate(0, 0.003, 0));
 }
 
 function stickPiece(): BufferGeometry {
@@ -283,7 +284,7 @@ function stickPiece(): BufferGeometry {
 function ribbonBundle(id: NetaId): BufferGeometry {
   const parts: BufferGeometry[] = [];
   for (let k = 0; k < 3; k++) {
-    const g = new BoxGeometry(0.011, 0.0016, 0.115, 1, 1, 14);
+    const g = new BoxGeometry(0.011, 0.0016, 0.115, seg2(1), 1, seg2(14));
     const pos = g.getAttribute('position');
     for (let i = 0; i < pos.count; i++) {
       pos.setY(i, pos.getY(i) + 0.0012 + k * 0.0021 + 0.0012 * Math.sin(pos.getZ(i) * 110 + k * 2));
@@ -300,12 +301,12 @@ function ribbonBundle(id: NetaId): BufferGeometry {
 }
 
 function pasteDab(id: NetaId): BufferGeometry {
-  return flat(new SphereGeometry(1, 10, 5).scale(0.0062, 0.003, 0.0062).translate(0, 0.0072, 0), NETA[id].look.color);
+  return flat(new SphereGeometry(1, seg2(10), seg2(5)).scale(0.0062, 0.003, 0.0062).translate(0, 0.0072, 0), NETA[id].look.color);
 }
 
 /** Shiso: a serrated leaf, slightly cupped. */
 function leafPiece(): BufferGeometry {
-  const g = new BoxGeometry(0.042, 0.0012, 0.062, 6, 1, 10);
+  const g = new BoxGeometry(0.042, 0.0012, 0.062, seg2(6), 1, seg2(10));
   const pos = g.getAttribute('position');
   for (let i = 0; i < pos.count; i++) {
     const t = pos.getZ(i) / 0.031;
@@ -393,7 +394,7 @@ function roeBowl(): BufferGeometry {
     [0.0, 0.0], [0.009, 0.0], [0.0095, 0.0028], [0.0125, 0.004], [0.02, 0.0095], [0.0262, 0.0175], [0.0278, 0.0215],
     [0.0272, ROE_BOWL_TOP], [0.0258, 0.0212], [0.0195, 0.013], [0.011, 0.0068], [0.0, 0.006],
   ].map(([r, y]) => new Vector2(r, y));
-  const g = new LatheGeometry(profile, 32);
+  const g = new LatheGeometry(profile, seg(32));
   g.computeVertexNormals();
   return patterned(g).translate(0, 0, ROE_BOWL_Z);
 }
@@ -405,7 +406,7 @@ function roeBowl(): BufferGeometry {
 export function toolGeometry(id: NetaId): BufferGeometry | null {
   const wood = '#D8B98A';
   if (id === 'Uni') {
-    const blade = new BoxGeometry(0.018, 0.0018, 0.034, 2, 1, 4);
+    const blade = new BoxGeometry(0.018, 0.0018, 0.034, seg2(2), 1, seg2(4));
     const pos = blade.getAttribute('position');
     for (let i = 0; i < pos.count; i++) {
       // Narrower toward the handle.
@@ -419,7 +420,7 @@ export function toolGeometry(id: NetaId): BufferGeometry | null {
     ]);
   }
   if (id === 'Ikura') {
-    const bowl = new SphereGeometry(1, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(0.012, 0.0055, 0.0095);
+    const bowl = new SphereGeometry(1, seg2(12), seg2(6), 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(0.012, 0.0055, 0.0095);
     return weld([
       flat(bowl, wood),
       [flat(new BoxGeometry(0.005, 0.003, 0.05), '#C9A56B'), new Matrix4().makeTranslation(0, 0.002, 0.034)],
@@ -429,7 +430,7 @@ export function toolGeometry(id: NetaId): BufferGeometry | null {
 }
 
 function plumDish(id: NetaId): BufferGeometry {
-  return flat(new CylinderGeometry(0.02, 0.017, 0.007, 18), NETA[id].look.color2).translate(0, 0.0035, -0.025);
+  return flat(new CylinderGeometry(0.02, 0.017, 0.007, seg(18)), NETA[id].look.color2).translate(0, 0.0035, -0.025);
 }
 
 // ---------------------------------------------------------------- arrangements
@@ -654,7 +655,7 @@ export function makiMaterial(fillings: readonly NetaId[], thick = false): NetaMa
 
 /** A roll segment: a unit length along X (scale x to the length), of this radius (a hosomaki's by default), capped. */
 export function makiSegmentGeometry(radius = MAKI_RADIUS): BufferGeometry {
-  return patterned(new CylinderGeometry(radius, radius, 1, 24, 1).rotateZ(Math.PI / 2));
+  return patterned(new CylinderGeometry(radius, radius, 1, seg(24), 1).rotateZ(Math.PI / 2));
 }
 
 /** A filling as it is laid on the rice, along X: sticks and ribbons end to end, a line of plum paste, two shiso leaves. */
@@ -776,7 +777,7 @@ export function sliceLook(id: NetaId): SliceLook {
       // Octopus: cream flesh with a maroon rim; abalone: amber with a dark rim.
       const octopus = def.look.shape === 'tentacle';
       slice = {
-        geometry: patterned(shape(new BoxGeometry(0.032, 0.006, 0.07, 3, 1, 10), 0.07, 0.35, 0.002)),
+        geometry: patterned(shape(new BoxGeometry(0.032, 0.006, 0.07, seg2(3), 1, seg2(10)), 0.07, 0.35, 0.002)),
         material: makeNetaMaterial(
           `${id}_slice`,
           NetaPattern.ArkShell,

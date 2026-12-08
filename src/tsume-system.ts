@@ -7,6 +7,7 @@ import { tsumeApi } from './prep-api.js';
 import { playPick, playPut } from './sfx.js';
 import { Held } from './sushi-components.js';
 
+import { seg } from './scene-assets/lib/detail.js';
 /** The pot on the counter right of the board (seen by a right-handed chef), at the back, clear of the knife box and the cloth. */
 const POT_X = 0.57;
 const POT_Z = MANAITA_Z - 0.1;
@@ -46,9 +47,9 @@ export class TsumeSystem extends createSystem({}) {
     const wall = [[0.001, 0], [R - 0.006, 0], [R, 0.01], [R, H - 0.006], [R - 0.004, H], [R - 0.008, H], [R - 0.006, H - 0.008], [R - 0.006, 0.008], [0.001, 0.008]].map(
       ([r, y]) => new Vector2(r, y),
     );
-    const body = new Mesh(new LatheGeometry(wall, 24), glaze);
+    const body = new Mesh(new LatheGeometry(wall, seg(24)), glaze);
     body.name = 'TsumePot';
-    const sauce = new Mesh(new CircleGeometry(R - 0.006, 20).rotateX(-Math.PI / 2), new MeshStandardMaterial({ color: '#2A1408', roughness: 0.12 }));
+    const sauce = new Mesh(new CircleGeometry(R - 0.006, seg(20)).rotateX(-Math.PI / 2), new MeshStandardMaterial({ color: '#2A1408', roughness: 0.12 }));
     sauce.position.y = TSUME_Y;
     sauce.name = 'Tsume';
     this.pot.add(body, sauce);
@@ -56,7 +57,7 @@ export class TsumeSystem extends createSystem({}) {
     // The brush, its tip at the origin: dark bristles soaked in tsume, a brass ferrule, a pale wooden handle.
     const bristles = new Mesh(new BoxGeometry(0.024, BRISTLES, 0.007).translate(0, BRISTLES / 2, 0), new MeshStandardMaterial({ color: '#3A2210', roughness: 0.3 }));
     const ferrule = new Mesh(new BoxGeometry(0.026, 0.012, 0.009).translate(0, BRISTLES + 0.006, 0), new MeshStandardMaterial({ color: '#B08A4A', roughness: 0.35, metalness: 0.6 }));
-    const handle = new Mesh(new CylinderGeometry(0.0045, 0.006, HANDLE, 8).translate(0, BRISTLES + 0.012 + HANDLE / 2, 0), new MeshStandardMaterial({ color: '#D8C29A', roughness: 0.6 }));
+    const handle = new Mesh(new CylinderGeometry(0.0045, 0.006, HANDLE, seg(8)).translate(0, BRISTLES + 0.012 + HANDLE / 2, 0), new MeshStandardMaterial({ color: '#D8C29A', roughness: 0.6 }));
     this.brush.add(bristles, ferrule, handle);
     this.brush.name = 'TsumeBrush';
     // Leaning out of the pot toward the chef, its handle within reach.

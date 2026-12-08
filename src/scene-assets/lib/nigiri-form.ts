@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, type Object3D, Vector3 } from '@iwsdk/core';
 
+import { seg2 } from './detail.js';
 /**
  * The nigiri's shapes (the user's shop): the shari is a funagata (舟形), a
  * flat bottom, a gently domed top and ends that taper, SHARI_GRAMS (19 g: the
@@ -41,8 +42,8 @@ const STAGES: readonly ShariStage[] = [
 ];
 export const SHARI_FINISHED = STAGES.length - 1;
 
-const RINGS = 20;
-const SEGMENTS = 32;
+const RINGS = seg2(20);
+const SEGMENTS = seg2(32);
 
 const spow = (v: number, e: number) => Math.sign(v) * Math.abs(v) ** e;
 const smooth = (e0: number, e1: number, x: number) => {

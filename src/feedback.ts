@@ -16,6 +16,7 @@ import { type Kind, overStation, stations } from './station-system.js';
 import { Held, StationKind } from './sushi-components.js';
 import { display } from './display-settings.js';
 
+import { seg } from './scene-assets/lib/detail.js';
 /** The ohitsu's hint ring over its rice surface: just over the closed lid (src/scene-assets/counter.scene-asset.ts). */
 const RICE_TUB_RING_Y = 0.072;
 export const COLOR_HINT = new Color('#8fd3ff');
@@ -110,7 +111,7 @@ export class FeedbackSystem extends createSystem({}) {
         mark.group.add(edge);
       }
     } else {
-      const ring = new Mesh(new RingGeometry(info.radius * 0.85, info.radius, 32), mark.material);
+      const ring = new Mesh(new RingGeometry(info.radius * 0.85, info.radius, seg(32)), mark.material);
       ring.rotation.x = -Math.PI / 2;
       mark.group.add(ring);
     }

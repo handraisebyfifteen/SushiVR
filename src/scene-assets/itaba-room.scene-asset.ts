@@ -32,6 +32,7 @@ import {
 } from '../layout.js';
 import { type BoxPart, boxBatch, instances } from './lib/batch.js';
 
+import { seg } from './lib/detail.js';
 /**
  * The chef's room (itaba) around the aisle: plaster back and end walls with a
  * wooden wainscot, a header wall that meets the eaves, a board ceiling with
@@ -133,7 +134,7 @@ export function createItabaRoom(): Group {
     }
   }
   root.add(boxBatch('LightFixtures', steel, bodies));
-  root.add(instances('FluorescentTubes', new CylinderGeometry(0.013, 0.013, tubeLen, 10, 1), tube, tubeMats));
+  root.add(instances('FluorescentTubes', new CylinderGeometry(0.013, 0.013, tubeLen, seg(10), 1), tube, tubeMats));
 
   // --- kitchen beyond the doorway: an unlit, bright shell with a worktable ---
   const kx0 = -X - T - KITCHEN_DEPTH;

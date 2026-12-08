@@ -3,6 +3,7 @@ import { box, named } from './fillet-look.js';
 import { paint, seeded, weld } from './neta-paint.js';
 import type { PrepMaterialLook } from './prep-look.js';
 
+import { seg, seg2 } from './detail.js';
 /**
  * The full difficulty's tamago (the owner's shop): 厚焼き with scallop, baked
  * in the shop in a square copper pan (玉子焼き鍋) on a low flame and turned
@@ -71,8 +72,8 @@ export function createTamagoPan(): { pan: Group; egg: EggParts; oil: Mesh } {
   handle.name = 'Handle';
   handle.position.copy(HANDLE_ROOT);
   handle.rotation.x = HANDLE_TILT;
-  handle.add(named(new Mesh(new CylinderGeometry(0.009, 0.011, 0.04, 12).rotateX(Math.PI / 2).translate(0, 0, -0.02), copper), 'Socket'));
-  handle.add(named(new Mesh(new CylinderGeometry(0.0115, 0.0105, 0.13, 12).rotateX(Math.PI / 2).translate(0, 0, -0.105), handleWood), 'Grip'));
+  handle.add(named(new Mesh(new CylinderGeometry(0.009, 0.011, 0.04, seg(12)).rotateX(Math.PI / 2).translate(0, 0, -0.02), copper), 'Socket'));
+  handle.add(named(new Mesh(new CylinderGeometry(0.0115, 0.0105, 0.13, seg(12)).rotateX(Math.PI / 2).translate(0, 0, -0.105), handleWood), 'Grip'));
   pan.add(handle);
   const body = new MeshStandardMaterial({ color: EGG_RAW.clone(), roughness: 0.25 });
   const faceA = new MeshStandardMaterial({ color: EGG_RAW.clone(), roughness: 0.55 });
@@ -146,7 +147,7 @@ export function createSuribachi(): SuribachiParts {
   const outside = new Color('#5B2E1A');
   const inside = new Color('#B4683F');
   const groove = new Color('#7C4128');
-  const g = paint(new LatheGeometry(profile, 96), (p, n, out) => {
+  const g = paint(new LatheGeometry(profile, seg(96)), (p, n, out) => {
     const r = Math.hypot(p.x, p.z);
     const inner = r < 0.0935 && p.y > 0.011 && n.x * p.x + n.z * p.z < 0.001 * r;
     if (!inner) return void out.copy(outside);
@@ -163,17 +164,17 @@ export function createSuribachi(): SuribachiParts {
     const a = (k / 7) * Math.PI * 2 + rnd() * 0.5;
     const r = k === 0 ? 0 : 0.022 + rnd() * 0.012;
     const d = k % 3 === 2 ? 0.011 : 0.015;
-    lumps.push([new CylinderGeometry(d, d * 0.9, 0.014, 14), new Matrix4().compose(new Vector3(Math.cos(a) * r, SURIBACHI_FLOOR + 0.009 + rnd() * 0.004, Math.sin(a) * r), new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), (rnd() - 0.5) * 0.6), new Vector3(1, 1, 1))]);
+    lumps.push([new CylinderGeometry(d, d * 0.9, 0.014, seg(14)), new Matrix4().compose(new Vector3(Math.cos(a) * r, SURIBACHI_FLOOR + 0.009 + rnd() * 0.004, Math.sin(a) * r), new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), (rnd() - 0.5) * 0.6), new Vector3(1, 1, 1))]);
   }
   const lumpyMesh = named(new Mesh(weld(lumps), scallopMat), 'ScallopPieces', false);
   bowl.add(lumpyMesh);
-  const smooth = named(new Mesh(new SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.046, 0.016, 0.046).translate(0, SURIBACHI_FLOOR + 0.004, 0), pasteMat), 'ScallopPaste', false);
+  const smooth = named(new Mesh(new SphereGeometry(1, seg2(20), seg2(10), 0, Math.PI * 2, 0, Math.PI / 2).scale(0.046, 0.016, 0.046).translate(0, SURIBACHI_FLOOR + 0.004, 0), pasteMat), 'ScallopPaste', false);
   bowl.add(smooth);
   const batterMat = new MeshStandardMaterial({ color: '#E7B23A', roughness: 0.18 });
-  const batter = named(new Mesh(new CylinderGeometry(0.067, 0.041, BATTER_LEVEL - 0.016, 40).translate(0, (BATTER_LEVEL + 0.016) / 2, 0), batterMat), 'Batter', false);
+  const batter = named(new Mesh(new CylinderGeometry(0.067, 0.041, BATTER_LEVEL - 0.016, seg(40)).translate(0, (BATTER_LEVEL + 0.016) / 2, 0), batterMat), 'Batter', false);
   bowl.add(batter);
   const frothMat = new MeshStandardMaterial({ color: '#FBEFC4', roughness: 0.9, transparent: true, opacity: 0, depthWrite: false });
-  const froth = named(new Mesh(new CylinderGeometry(0.069, 0.067, 0.004, 40).translate(0, BATTER_LEVEL + 0.002, 0), frothMat), 'Froth', false);
+  const froth = named(new Mesh(new CylinderGeometry(0.069, 0.067, 0.004, seg(40)).translate(0, BATTER_LEVEL + 0.002, 0), frothMat), 'Froth', false);
   bowl.add(froth);
   return { bowl, lumpy: lumpyMesh, smooth, batter, batterMat, froth, frothMat };
 }
@@ -182,8 +183,8 @@ export function createSuribachi(): SuribachiParts {
 export function createPestle(): Group {
   const g = new Group();
   g.name = 'Surikogi';
-  g.add(named(new Mesh(new CylinderGeometry(0.0155, 0.0115, PESTLE_LENGTH - 0.011, 16).translate(0, (PESTLE_LENGTH - 0.011) / 2 + 0.011, 0), pestleWood), 'Stick'));
-  g.add(named(new Mesh(new SphereGeometry(0.0115, 14, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).translate(0, 0.011, 0), pestleWood), 'Tip'));
+  g.add(named(new Mesh(new CylinderGeometry(0.0155, 0.0115, PESTLE_LENGTH - 0.011, seg(16)).translate(0, (PESTLE_LENGTH - 0.011) / 2 + 0.011, 0), pestleWood), 'Stick'));
+  g.add(named(new Mesh(new SphereGeometry(0.0115, seg2(14), seg2(8), 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).translate(0, 0.011, 0), pestleWood), 'Tip'));
   return g;
 }
 
@@ -193,8 +194,8 @@ const jarLidMat = new MeshStandardMaterial({ color: '#B8B4AA', roughness: 0.4, m
 export function createSeasoningJar(text: 'Salt' | 'Sugar'): Group {
   const g = new Group();
   g.name = `${text}Jar`;
-  g.add(named(new Mesh(new CylinderGeometry(0.055, 0.052, 0.13, 20).translate(0, 0.065, 0), jarWhite), 'Body'));
-  g.add(named(new Mesh(new CylinderGeometry(0.057, 0.057, 0.018, 20).translate(0, 0.139, 0), jarLidMat), 'Lid'));
+  g.add(named(new Mesh(new CylinderGeometry(0.055, 0.052, 0.13, seg(20)).translate(0, 0.065, 0), jarWhite), 'Body'));
+  g.add(named(new Mesh(new CylinderGeometry(0.057, 0.057, 0.018, seg(20)).translate(0, 0.139, 0), jarLidMat), 'Lid'));
   return g;
 }
 
@@ -203,7 +204,7 @@ export function createChopsticks(): Group {
   const g = new Group();
   g.name = 'Saibashi';
   for (const side of [-1, 1]) {
-    const stick = named(new Mesh(new CylinderGeometry(0.0035, 0.0022, SAIBASHI_LENGTH, 8).translate(0, SAIBASHI_LENGTH / 2, 0), bamboo), side < 0 ? 'StickL' : 'StickR');
+    const stick = named(new Mesh(new CylinderGeometry(0.0035, 0.0022, SAIBASHI_LENGTH, seg(8)).translate(0, SAIBASHI_LENGTH / 2, 0), bamboo), side < 0 ? 'StickL' : 'StickR');
     stick.position.set(side * 0.003, 0, 0);
     stick.rotation.z = -side * 0.035;
     g.add(stick);
@@ -223,7 +224,7 @@ export function createEggPack(): Group {
     ['PackRight', EGG_PACK_W / 2, 0, 0.002, EGG_PACK_D],
   ] as const) g.add(box(w, 0.07, d, packPlastic, name, x, 0.035, z));
   const eggs: Array<[BufferGeometry, Matrix4]> = [];
-  for (let i = 0; i < 5; i++) for (const j of [-1, 1]) eggs.push([new SphereGeometry(1, 12, 9), new Matrix4().compose(new Vector3(-0.058 + i * 0.029, 0.03, j * 0.016), new Quaternion(), new Vector3(0.0135, 0.0185, 0.0135))]);
+  for (let i = 0; i < 5; i++) for (const j of [-1, 1]) eggs.push([new SphereGeometry(1, seg2(12), seg2(9)), new Matrix4().compose(new Vector3(-0.058 + i * 0.029, 0.03, j * 0.016), new Quaternion(), new Vector3(0.0135, 0.0185, 0.0135))]);
   g.add(named(new Mesh(weld(eggs), shell), 'Eggs'));
   const lid = box(EGG_PACK_W + 0.004, 0.003, EGG_PACK_D + 0.004, packPlastic, 'PackLid', 0, 0.0715);
   g.add(lid);
@@ -249,7 +250,7 @@ export function tamagoMakings(): PrepMaterialLook {
   ] as const) root.add(box(w, 0.02, d, bowlSteel, name, x, 0.01, z));
   const rnd = seeded('tray');
   const discs: Array<[BufferGeometry, Matrix4]> = [];
-  for (let k = 0; k < 6; k++) discs.push([new CylinderGeometry(0.015, 0.0135, 0.014, 14), new Matrix4().compose(new Vector3(-0.058 + (k % 3) * 0.031, T + 0.007, (k < 3 ? -1 : 1) * 0.018), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), rnd()), new Vector3(1, 1, 1))]);
+  for (let k = 0; k < 6; k++) discs.push([new CylinderGeometry(0.015, 0.0135, 0.014, seg(14)), new Matrix4().compose(new Vector3(-0.058 + (k % 3) * 0.031, T + 0.007, (k < 3 ? -1 : 1) * 0.018), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), rnd()), new Vector3(1, 1, 1))]);
   root.add(named(new Mesh(weld(discs), scallopMat), 'Scallops'));
   const eggs = createEggPack();
   eggs.scale.setScalar(0.5);
@@ -305,11 +306,11 @@ const potHandle = new MeshStandardMaterial({ color: '#2B2B2B', roughness: 0.6 })
 export function createOilPot(): Group {
   const g = new Group();
   g.name = 'OilPot';
-  g.add(named(new Mesh(new CylinderGeometry(0.04, 0.043, 0.09, 20).translate(0, 0.045, 0), potSteel), 'Body'));
-  g.add(named(new Mesh(new CylinderGeometry(0.035, 0.041, 0.012, 20).translate(0, 0.096, 0), potSteel), 'Lid'));
-  g.add(named(new Mesh(new CylinderGeometry(0.008, 0.01, 0.012, 10).translate(0, 0.108, 0), potHandle), 'Knob'));
+  g.add(named(new Mesh(new CylinderGeometry(0.04, 0.043, 0.09, seg(20)).translate(0, 0.045, 0), potSteel), 'Body'));
+  g.add(named(new Mesh(new CylinderGeometry(0.035, 0.041, 0.012, seg(20)).translate(0, 0.096, 0), potSteel), 'Lid'));
+  g.add(named(new Mesh(new CylinderGeometry(0.008, 0.01, 0.012, seg(10)).translate(0, 0.108, 0), potHandle), 'Knob'));
   // The spout: out of the body's right side near the top, tilted up.
-  const spout = named(new Mesh(new CylinderGeometry(0.004, 0.009, 0.05, 10), potSteel), 'Spout');
+  const spout = named(new Mesh(new CylinderGeometry(0.004, 0.009, 0.05, seg(10)), potSteel), 'Spout');
   spout.rotation.z = -0.9;
   spout.position.set(0.04 + 0.025 * Math.sin(0.9), 0.07 + 0.025 * Math.cos(0.9), 0);
   g.add(spout);

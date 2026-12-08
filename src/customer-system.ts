@@ -34,6 +34,7 @@ import {
 } from './tuning.js';
 import { TurnSystem } from './turn-system.js';
 
+import { seg2 } from './scene-assets/lib/detail.js';
 const REACH_SECONDS = 0.8;
 const RETURN_SECONDS = 0.6;
 const SAY_SECONDS = 2.5;
@@ -172,7 +173,7 @@ export class CustomerSystem extends createSystem({}) {
     const cloth = new MeshStandardMaterial({ color: '#3D5A80', roughness: 0.9 });
     this.figure = new Group();
     this.figure.name = 'Customer';
-    const head = new Mesh(new SphereGeometry(0.1, 16, 12), skin);
+    const head = new Mesh(new SphereGeometry(0.1, seg2(16), seg2(12)), skin);
     head.name = 'Head';
     head.position.y = 1.2;
     const torso = new Mesh(new BoxGeometry(0.36, 0.4, 0.18), cloth);

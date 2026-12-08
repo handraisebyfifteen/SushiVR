@@ -20,6 +20,7 @@ import {
 } from '../layout.js';
 import { type BoxPart, boxBatch, instances, mergeGeometries } from './lib/batch.js';
 
+import { seg, seg2 } from './lib/detail.js';
 /**
  * Beside the sink (seen facing it, on its right): a stainless work table and
  * a gas stove, as in a Showa-era sushi bar's back row.
@@ -47,7 +48,7 @@ const aluminium = new MeshStandardMaterial({ color: '#C9CDD1', roughness: 0.35, 
 
 const STEEL = '#C9CDD2';
 const STEEL_DARK = '#8E949A';
-const unitCylinder = new CylinderGeometry(1, 1, 1, 24, 1);
+const unitCylinder = new CylinderGeometry(1, 1, 1, seg(24), 1);
 
 type Tinted<T> = Array<[T, string]>;
 
@@ -239,13 +240,13 @@ export function createGasStove(): Group {
   const [kx, kz] = [0.165, -0.1];
   const [px, pz] = [-0.165, -0.1];
   const cookware = mergeGeometries([
-    [new LatheGeometry(kettleProfile, 24), at(kx, gt, kz)],
-    [new CylinderGeometry(0.007, 0.014, 0.11, 8), at(kx - 0.095, gt + 0.075, kz).multiply(new Matrix4().makeRotationZ(0.9))],
-    [new TorusGeometry(0.06, 0.006, 6, 18, Math.PI), at(kx, gt + 0.126, kz).multiply(new Matrix4().makeRotationY(Math.PI / 2))],
-    [new CylinderGeometry(0.012, 0.014, 0.015, 12), at(kx, gt + 0.132, kz)],
-    [new CylinderGeometry(0.1, 0.095, 0.085, 24), at(px, gt + 0.0425, pz)],
-    [new CylinderGeometry(0.102, 0.102, 0.006, 24), at(px, gt + 0.088, pz)],
-    [new CylinderGeometry(0.012, 0.012, 0.015, 12), at(px, gt + 0.098, pz)],
+    [new LatheGeometry(kettleProfile, seg(24)), at(kx, gt, kz)],
+    [new CylinderGeometry(0.007, 0.014, 0.11, seg(8)), at(kx - 0.095, gt + 0.075, kz).multiply(new Matrix4().makeRotationZ(0.9))],
+    [new TorusGeometry(0.06, 0.006, seg2(6), seg2(18), Math.PI), at(kx, gt + 0.126, kz).multiply(new Matrix4().makeRotationY(Math.PI / 2))],
+    [new CylinderGeometry(0.012, 0.014, 0.015, seg(12)), at(kx, gt + 0.132, kz)],
+    [new CylinderGeometry(0.1, 0.095, 0.085, seg(24)), at(px, gt + 0.0425, pz)],
+    [new CylinderGeometry(0.102, 0.102, 0.006, seg(24)), at(px, gt + 0.088, pz)],
+    [new CylinderGeometry(0.012, 0.012, 0.015, seg(12)), at(px, gt + 0.098, pz)],
     [new BoxGeometry(0.02, 0.015, 0.15), at(px, gt + 0.06, pz - 0.175).multiply(new Matrix4().makeRotationX(0.15))],
   ]);
   const pots = new Mesh(cookware, aluminium);
