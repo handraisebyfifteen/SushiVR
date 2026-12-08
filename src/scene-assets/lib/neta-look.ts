@@ -112,13 +112,15 @@ const SAKU_FORMS: Partial<Record<NetaId, SakuForm>> = {
 /** The tail's share of a fish's saku that is never cut for a customer. */
 const SAKU_TAIL = 0.15;
 
-interface SakuLay {
+export interface SakuLay {
   /** The head end at x = 0 instead of x = L (the case's: head at L, the cut end). */
   headAtStart?: boolean;
   /** The side that stays straight: -1 (-Z, the skin side at +Z: the case's) or 1. */
   straight?: 1 | -1;
   /** Only this share of the length from x = 0, stretched over the whole of it: the body's x scale then shows it true. */
   upTo?: number;
+  /** Close in by as much as a saku this wide would (a skin under a narrower saku; 0: no closing in, a strip along the straight side). */
+  taperWidth?: number;
 }
 
 /** A fish's saku in the block's place: x 0..L, its bottom on y = 0, within z ±W/2, its ends rounded off. */
@@ -129,7 +131,8 @@ function fishSaku(L: number, H: number, W: number, f: SakuForm, lay: SakuLay = {
   const share = lay.upTo ?? 1;
   const end = L * share;
   const fromHead = (x: number) => Math.min(1, Math.max(0, lay.headAtStart ? x / L : 1 - x / L));
-  const centre = (t: number) => (-f.anchor * straight * W * (1 - f.width(t))) / 2;
+  const width = (t: number) => (lay.taperWidth === undefined ? f.width(t) : 1 - ((1 - f.width(t)) * lay.taperWidth) / W);
+  const centre = (t: number) => (-f.anchor * straight * W * (1 - width(t))) / 2;
   const sections: TubeSection[] = [];
   const alongs: number[] = [];
   for (let i = 0; i <= n; i++) {
@@ -139,14 +142,14 @@ function fishSaku(L: number, H: number, W: number, f: SakuForm, lay: SakuLay = {
     const round = fromEnd >= r ? 1 : Math.max(0.6, Math.sqrt(1 - ((r - fromEnd) / r) ** 2));
     const h = (H * f.height(t) * round) / 2;
     // The loft sweeps along its z and is then turned onto x: its x is the saku's -z.
-    sections.push({ z: x, halfW: (W / 2) * f.width(t) * round, hUp: h, hDown: h, cx: -centre(t), cy: h, power: f.power });
+    sections.push({ z: x, halfW: (W / 2) * width(t) * round, hUp: h, hDown: h, cx: -centre(t), cy: h, power: f.power });
     alongs.push(x);
   }
   const g = LoftSurface.tube(sections).build(alongs, seg2(14), true).rotateY(Math.PI / 2);
   const pos = g.getAttribute('position');
   for (let i = 0; i < pos.count; i++) {
     const t = fromHead(pos.getX(i));
-    const s = Math.min(1, Math.max(-1, (pos.getZ(i) - centre(t)) / ((W / 2) * f.width(t))));
+    const s = Math.min(1, Math.max(-1, (pos.getZ(i) - centre(t)) / ((W / 2) * width(t))));
     pos.setY(i, pos.getY(i) * f.top(-straight * s));
     pos.setX(i, pos.getX(i) / share);
   }
