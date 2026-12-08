@@ -435,11 +435,13 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
       boardDirty: this.boardWasDirty,
       soapDuringService: chef.soapDuringService,
       knifeUnwiped: chef.knifeUnwiped,
+      clothWithNeta: chef.clothWithNeta,
       knifeDull: chef.knifeDull,
     };
     active.score(result);
     chef.soapDuringService = false;
     chef.knifeUnwiped = false;
+    chef.clothWithNeta = false;
     chef.knifeDull = false;
     const score = scorePiece(result);
     this.entity.setValue(Piece, 'wrongItem', !result.itemOk);

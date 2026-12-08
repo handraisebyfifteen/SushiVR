@@ -187,6 +187,7 @@ const MISTAKE_WORDS: Record<MistakeKey, string> = {
   wrongHand: 'Other hand',
   knifeUnwiped: 'Wipe the blade',
   dullEdge: 'The edge caught: draw it again',
+  clothWithNeta: 'Not with neta in hand: wipe after serving',
 };
 
 /** The stock running low (full mode, src/pantry-system.ts): said once as it happens, over the ohitsu or the nori tin. */
@@ -519,7 +520,8 @@ export class MasterSystem extends createSystem({
     if (day.closed) return holdingAnything() || progress.clothHeld ? null : back ? 'turnFront' : 'phoneOn';
     if (progress.clothHeld) {
       if (chef.clothDirty) return back ? 'rinseCloth' : 'turnBack';
-      if (!back && chef.boardDirt > 0) return 'wipeBoard';
+      // The board waits till the piece is out: never wiped with neta or rice in hand.
+      if (!back && chef.boardDirt > 0 && !progress.hasNeta && !progress.hasRice) return 'wipeBoard';
       return back ? 'turnFront' : null;
     }
     // The morning prep starts with the call to the fish shop (the phone in the office corner, pointed at).

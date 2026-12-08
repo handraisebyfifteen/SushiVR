@@ -39,6 +39,12 @@ export const chef = {
   knifeSharp: stage.on || stage.prep ? 1 : 0.6,
   /** A cut was made with a worn edge; consumed per piece. */
   knifeDull: false,
+  /**
+   * The wet cloth was held while the piece's neta or rice was in hand (the
+   * shop's order: neta, tezu, rice, shaping, serve, and only then the wipe);
+   * consumed per piece.
+   */
+  clothWithNeta: false,
   facingBack: false,
   /** Where the chef is: on the stool at the bar, or a step back at the work table or the range (the morning prep). */
   at: 'seat' as Place,

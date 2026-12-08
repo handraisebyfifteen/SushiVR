@@ -48,6 +48,8 @@ export class HygieneSystem extends createSystem({}) {
   private clothHome = new Vector3();
   private clothHomeSet = false;
   private clothSide: Side | null = null;
+  /** This hold of the cloth has already been marked as taken with the piece in hand. */
+  private clothMarked = false;
   private readonly tmp = new Vector3();
   /** Progress 0..1 of the rub in progress, for a bar in the debug panel. */
   rubProgress = 0;
@@ -130,6 +132,19 @@ export class HygieneSystem extends createSystem({}) {
 
     // --- wet cloth: pick up, wipe the board, wash it in the sink ---
     this.updateCloth();
+    // The shop's order: neta, tezu, rice, shaping, serve, and only then the
+    // cloth. Held while the piece's neta or rice is in hand, it marks the
+    // piece down (hygiene) and the master says so, once a hold.
+    if (this.clothSide === null) {
+      this.clothMarked = false;
+    } else if (!this.clothMarked && chef.open && (progress.hasNeta || progress.hasRice)) {
+      this.clothMarked = true;
+      chef.clothWithNeta = true;
+      feedback.flash(StationKind.WetCloth, COLOR_WARN);
+      // The word over the board, in front of the chef (the cloth sits at the edge of the view).
+      coach.mistake('clothWithNeta', StationKind.CuttingBoard);
+      console.log('[Hygiene] the cloth with the piece in hand: wipe after serving');
+    }
 
     // --- towel: grip it with both hands (two fists) to dry them ---
     let onTowelBoth = true;

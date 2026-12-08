@@ -158,7 +158,7 @@ export type StepKey =
   | 'serveTea';
 
 /** Mistakes the master corrects with a word, whatever has been learned. */
-export type MistakeKey = 'needSoap' | 'soapInService' | 'washFirst' | 'wrongItem' | 'wrongHand' | 'knifeUnwiped' | 'dullEdge';
+export type MistakeKey = 'needSoap' | 'soapInService' | 'washFirst' | 'wrongItem' | 'wrongHand' | 'knifeUnwiped' | 'dullEdge' | 'clothWithNeta';
 
 /** The shop's stock running low (full mode, src/pantry-system.ts): the master says it once as it happens. */
 export type StockWarning = 'shariLow' | 'shariOut' | 'riceLow' | 'noriLow';

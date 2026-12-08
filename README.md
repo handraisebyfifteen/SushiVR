@@ -612,7 +612,8 @@ right when cut at the guide line.
 **Grades**: every piece served (a roll is one order) is graded Excellent /
 Good / Poor / Bad from the four timed beats, wasabi, the tsume (see below),
 orientation, hospitality (handedness), freshness since the cut, and hygiene (unwashed
-hands, a dirty board, soap during service, an unwiped knife); the grade
+hands, a dirty board, soap during service, an unwiped knife, the wet
+cloth taken up with the piece's neta or rice in hand); the grade
 and small icons for what to improve appear above the customer. The grade
 decides how much more they order: a customer comes in with three orders in
 mind, an Excellent piece brings one more (up to six), a Poor one one fewer,
@@ -677,7 +678,10 @@ case kept).
 **Hygiene**: every piece leaves rice and fish oil on your hands; after five
 they need washing. Moving a dish also makes that hand need washing. Wipe the
 board with the wet cloth after serving, then wash the cloth at the sink,
-which washes your hands too. Everything a hand can act on is marked with a
+which washes your hands too. The shop's order is neta in hand, tezu, rice,
+shaping, serving, and only then the cloth: taking the cloth up while the
+piece's neta or rice is in hand costs that piece 5 hygiene points, and the
+master says "Not with neta in hand: wipe after serving". Everything a hand can act on is marked with a
 soft ring; mistakes flash amber.
 
 Debug overlay: add `?debug=1` to the URL to show station names and a status

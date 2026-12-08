@@ -25,6 +25,8 @@ export interface PieceResult {
   boardDirty: boolean;
   soapDuringService: boolean;
   knifeUnwiped: boolean;
+  /** The wet cloth held while this piece's neta or rice was in hand. */
+  clothWithNeta: boolean;
   /** Cut with a worn edge (the knife not sharpened). */
   knifeDull: boolean;
 }
@@ -47,7 +49,8 @@ const JUDGE_POINTS: Record<JudgeKind, number> = {
  * 100 points: rhythm 30, right item 15, wasabi 10, orientation 15 (head 6,
  * angle 6, skin 3), hospitality 10, freshness 10, hygiene 10. Serving with
  * unwashed hands also costs 20 more (food-poisoning risk). A dirty board,
- * soap during service and an unwiped knife each cost 5. The anago or the
+ * soap during service, an unwiped knife and the cloth taken up with the neta
+ * or rice in hand each cost 5. The anago or the
  * hamaguri without its tsume (or tsume where none goes) costs 10; a prawn
  * boiled well off its ten seconds 5 (Poor) or 15 (Bad).
  */
@@ -94,6 +97,10 @@ export function scorePiece(r: PieceResult): Score {
   if (r.knifeUnwiped) {
     hygiene -= 5;
     penalties.push('knife');
+  }
+  if (r.clothWithNeta) {
+    hygiene -= 5;
+    if (!penalties.includes('hygiene')) penalties.push('hygiene');
   }
   if (r.knifeDull) {
     // A worn edge tears the cut face.
