@@ -23,10 +23,20 @@ const SQUEEZE_JOINTS: ReadonlyArray<readonly [string, string]> = [
 /** Tip-to-knuckle distance (m) treated as fully open / fully closed. */
 const CURL_OPEN_DISTANCE = 0.075;
 const CURL_CLOSED_DISTANCE = 0.035;
-const FIST_ON = 0.8;
-const FIST_OFF = 0.55;
-const PINCH_ON = 0.85;
-const PINCH_OFF = 0.6;
+/**
+ * Set for real hands (Quest 3S, first headset test 2026-12-17), not the
+ * emulator's perfect poses: a tracked fist seldom reads as fully closed, and
+ * touching fingertips read 1-2 cm apart (the joints lie inside the fingers).
+ * The wide gap between ON and OFF keeps a wavering reading from letting go.
+ */
+const FIST_ON = 0.6;
+const FIST_OFF = 0.4;
+/** A fist closed for certain: where a fist must hold a step back (see tightFist). */
+const TIGHT_FIST_ON = 0.8;
+const TIGHT_FIST_OFF = 0.55;
+/** Pinch strength: 1 at 0.8 cm between the fingertips, 0 at 5 cm. ON = 2.1 cm, OFF = 3.3 cm. */
+const PINCH_ON = 0.7;
+const PINCH_OFF = 0.4;
 /**
  * A hand the headset loses for less than this keeps its last pose, pinch and
  * fist. Hand tracking drops a hand now and then (one hand hiding the other
@@ -76,6 +86,12 @@ export class HandReader {
   fist = false;
   fistStart = false;
   fistEnd = false;
+  /**
+   * Closed for certain. Steps that a fist blocks (setting the rice on the
+   * neta, rolling it over) ask this, so that a hand merely curled round the
+   * rice does not block them.
+   */
+  tightFist = false;
   pinch = false;
   pinchStart = false;
   pinchEnd = false;
@@ -130,7 +146,7 @@ export class HandReader {
         this.tracked = false;
         this.fistEnd = this.fist;
         this.pinchEnd = this.pinch;
-        this.fist = this.pinch = false;
+        this.fist = this.tightFist = this.pinch = false;
         this.curl = 0;
       }
       return;
@@ -185,6 +201,7 @@ export class HandReader {
 
     const wasFist = this.fist;
     this.fist = wasFist ? this.curl > FIST_OFF : this.curl > FIST_ON;
+    this.tightFist = this.curl > (this.tightFist ? TIGHT_FIST_OFF : TIGHT_FIST_ON);
     this.fistStart = this.fist && !wasFist;
     this.fistEnd = !this.fist && wasFist;
 

@@ -212,7 +212,7 @@ export class NigiriAssembly implements Assembly {
   private updateJoin(riceHand: HandReader, netaHand: HandReader): void {
     const core = this.core;
     if (!core.hasRice || !core.netaHeld) return;
-    if (!riceHand.tracked || !netaHand.tracked || riceHand.fist) return;
+    if (!riceHand.tracked || !netaHand.tracked || riceHand.tightFist) return;
     if (riceHand.palm.distanceTo(netaHand.palm) > JOIN_DISTANCE) return;
     chef.hands[chef.riceSide].holding = Held.None;
     // The wasabi is now between the neta and the rice.
@@ -270,7 +270,7 @@ export class NigiriAssembly implements Assembly {
       if (this.flipCurl[i] < minCurl) minCurl = this.flipCurl[i];
     }
     const pushed = maxZ - netaHand.palm.z >= FLIP_PUSH_DISTANCE;
-    const curled = netaHand.curl - minCurl >= FLIP_CURL_DELTA && !netaHand.fist;
+    const curled = netaHand.curl - minCurl >= FLIP_CURL_DELTA && !netaHand.tightFist;
     if (pushed && curled) {
       this.flipCount = 0;
       this.core.setStage(NigiriStage.Flipped);

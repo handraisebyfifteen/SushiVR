@@ -71,7 +71,7 @@ export class InariAssembly implements Assembly {
 
   private updateStuff(riceHand: HandReader, netaHand: HandReader): void {
     const core = this.core;
-    if (!core.hasRice || !riceHand.tracked || !netaHand.tracked || riceHand.fist) return;
+    if (!core.hasRice || !riceHand.tracked || !netaHand.tracked || riceHand.tightFist) return;
     if (riceHand.palm.distanceTo(netaHand.palm) > JOIN_DISTANCE) return;
     chef.hands[chef.riceSide].holding = Held.None;
     this.stuffed = true;

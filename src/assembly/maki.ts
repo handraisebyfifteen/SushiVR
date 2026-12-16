@@ -276,7 +276,7 @@ export class MakiAssembly implements Assembly {
     const core = this.core;
     if (!core.hasRice || !hand.tracked) return;
     const mat = stations.get(StationKind.Makisu);
-    const over = !!mat && overStation(hand.palm, StationKind.Makisu) && hand.palm.y < mat.pos.y + 0.07 && !hand.fist && hand.curl < 0.5;
+    const over = !!mat && overStation(hand.palm, StationKind.Makisu) && hand.palm.y < mat.pos.y + 0.07 && !hand.tightFist && hand.curl < 0.5;
     if (!over) {
       this.spreading = false;
       return;
