@@ -1,4 +1,4 @@
-import { BoxGeometry, createSystem, type Entity, Mesh, MeshBasicMaterial, Quaternion, Vector3 } from '@iwsdk/core';
+import { BoxGeometry, createSystem, type Entity, Mesh, MeshBasicMaterial, type Object3D, Quaternion, Vector3 } from '@iwsdk/core';
 import { coach } from './coach.js';
 import { COLOR_DONE, COLOR_WARN, feedback, glowObject } from './feedback.js';
 import { chef, edgeCatches, orderKind, orderTakes, prep, progress, service, type Side, wearKnife } from './game-state.js';
@@ -24,6 +24,11 @@ const SLICE_THICKNESS = 0.012;
 const BLADE_REACH = 0.15;
 /** A pinch this close to the saku lying on the board picks it up again. */
 const PICK_DISTANCE = 0.1;
+/** The knife's handle along its own X, from the bolster to the butt (src/scene-assets/counter.scene-asset.ts createKnife). */
+const HANDLE_FROM = -0.06;
+const HANDLE_TO = -0.19;
+/** A pinch this close to the handle takes the knife; nearer the wet cloth beside it, the cloth. */
+const HANDLE_PICK = 0.07;
 
 /** The knife, for the roll: whether the rice hand holds it and where its blade tip is (world). */
 export const knifeApi = {
@@ -41,7 +46,8 @@ export const knifeApi = {
  *    order glows amber and can be pinched back into the case. A ready-cut
  *    piece (kohada, prawn, shellfish, eel...) goes straight onto the
  *    fingers, so the wrong one is simply not taken.
- *  - The rice hand makes a fist on the knife to hold it; letting go puts it back.
+ *  - The rice hand takes the knife by its handle, with a pinch or a fist, and
+ *    holds it as long as either lasts; opening the hand puts it back.
  *  - With the neta hand resting on the saku, draw the blade toward you along
  *    the guide line at the saku's cut end: one slice is cut, the saku is a
  *    slice shorter and goes back to the case.
@@ -273,7 +279,9 @@ export class CuttingSystem extends createSystem({
 
     if (!this.knifeHeld) {
       this.guide.visible = false;
-      if (hand.tracked && hand.fistStart && state.holding === Held.None && overStation(hand.palm, StationKind.Knife)) {
+      const gripped = hand.fistStart && overStation(hand.palm, StationKind.Knife);
+      const pinched = hand.pinchStart && this.nearHandle(hand.pinchPoint(this.tmp), knifeObject);
+      if (hand.tracked && state.holding === Held.None && (gripped || pinched)) {
         this.knifeHeld = true;
         state.holding = Held.Knife;
         this.cutStartZ = null;
@@ -339,7 +347,7 @@ export class CuttingSystem extends createSystem({
       this.guide.visible = false;
     }
 
-    if (hand.fistEnd || !hand.tracked) {
+    if ((!hand.fist && !hand.pinch) || !hand.tracked) {
       // Put down: back to its place beside the board.
       if (homePose(knifeObject, this.knifeRest)) {
         knifeObject.position.copy(this.knifeRest.position);
@@ -358,6 +366,13 @@ export class CuttingSystem extends createSystem({
         coach.done('putKnife');
       }
     }
+  }
+
+  /** True when a point (world; changed here) is within HANDLE_PICK of the knife's handle. */
+  private nearHandle(point: Vector3, knifeObject: Object3D): boolean {
+    knifeObject.worldToLocal(point);
+    const x = Math.max(HANDLE_TO, Math.min(HANDLE_FROM, point.x));
+    return Math.hypot(point.x - x, point.y, point.z) < HANDLE_PICK;
   }
 
   /** True when the blade segment (palm to tip) passes within `radius` of the station, at blade height. */

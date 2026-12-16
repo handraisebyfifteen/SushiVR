@@ -489,9 +489,10 @@ name and whether wasabi is wanted):
    your fingers instead: go on at step 4; a wrong one is not taken. A hand
    that needs washing cannot touch the fish. While a door is open the order
    ticket shows on the machine housing at the left end.
-2. Right hand: make a fist on the knife. With the left palm resting on the
-   block, draw the blade toward you along the white guide line at its cut
-   end: one slice, and the block, a slice shorter, goes back to the case.
+2. Right hand: take the knife by its handle, with a pinch or a fist. With
+   the left palm resting on the block, draw the blade toward you along the
+   white guide line at its cut end: one slice, and the block, a slice
+   shorter, goes back to the case.
    Wipe the blade on the wet cloth before opening your hand to put it down.
 3. Left hand: pinch the slice; it rests on your fingers.
 4. Right hand: dip in the tezu bowl (beat 1), reach down to the rice tub on
