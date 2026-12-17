@@ -8,7 +8,7 @@ import {
   Quaternion,
   Vector3,
 } from '@iwsdk/core';
-import { type BurnerView, chef, cupboard, cure, holdingAnything, nakago, nakagoWanted, orderKind, orderNeta, type Place, prep, progress, range, prawn, service, shari, sharpen, staff, tamago, tea, tsume } from './game-state.js';
+import { type BurnerView, chef, cupboard, cure, holdingAnything, nakago, nakagoWanted, orderKind, orderNeta, type Place, prep, progress, range, prawn, service, shari, sharpen, staff, tamago, tap, tea, tsume } from './game-state.js';
 import type { HandReader } from './hand-reader.js';
 import { handedness, setLeftHanded, sideSign, sideX } from './handedness.js';
 import { hands } from './hands.js';
@@ -586,6 +586,32 @@ export class PracticeSystem extends createSystem({
     ]);
   }
 
+  /** Tab: an empty hand lifts the tap's lever, or presses it down. */
+  private tapKey(): void {
+    if (!this.inFront(tap.leverAt)) return;
+    const side = this.freeHand();
+    if (side === null) return;
+    const at = tap.leverAt.clone();
+    this.run(side, tap.on ? 'Shutting the tap' : 'Opening the tap', [
+      pinch(0),
+      move(at, v(0, 0.02, 0.1), 'grasp', 0.35),
+      move(at, v(0, 0, 0), 'grasp', 0.2),
+      wait(0.1),
+      pinch(1),
+      wait(0.15),
+      pinch(0),
+      wait(0.05),
+      move(at, v(0, 0.02, 0.1), 'grasp', 0.2),
+      this.rest(side),
+    ]);
+  }
+
+  /** The water runs; or the tap is opened first (press the key again after). */
+  private water(): boolean {
+    if (!tap.on) this.tapKey();
+    return tap.on;
+  }
+
   private washHands(): void {
     const at = this.reachable(StationKind.Sink);
     if (!at) return;
@@ -593,6 +619,7 @@ export class PracticeSystem extends createSystem({
     if (chef.hands[0].holding !== Held.None || chef.hands[1].holding !== Held.None) {
       return this.say('Put things down first');
     }
+    if (!this.water()) return;
     for (const side of [0, 1] as const) {
       const x = side === 0 ? -0.07 : 0.07;
       this.run(side, 'Washing hands', [
@@ -661,7 +688,7 @@ export class PracticeSystem extends createSystem({
   private rinseCloth(): void {
     if (!this.clothInHand()) return;
     const at = this.reachable(StationKind.Sink);
-    if (!at) return;
+    if (!at || !this.water()) return;
     this.run(1, 'Rinsing the cloth', [
       move(at, v(0.05, 0.36, 0), 'grasp', 0.35),
       move(at, v(0.05, -0.04, 0), 'grasp', 0.25),
@@ -1064,7 +1091,7 @@ export class PracticeSystem extends createSystem({
   private rinseCure(): void {
     if (!this.reachPlace('drain', 'back')) return;
     const side = chef.riceSide;
-    if (!this.ready(side, Held.None)) return;
+    if (!this.ready(side, Held.None) || !this.water()) return;
     const rim = cure.rimAt.clone();
     // The tray hangs from the hand by its rim: its middle under the spout.
     const under = cure.tapAt.clone().add(v(0, 0.03, rim.z - cure.trayAt.z));
@@ -1213,7 +1240,7 @@ export class PracticeSystem extends createSystem({
   /** A hand rubs the belly cavity under the running tap. */
   private rinseFish(): void {
     if (prep.next !== 'rinse') return this.say('Nothing to rinse now');
-    if (!this.reachPlace('sink', 'back')) return;
+    if (!this.reachPlace('sink', 'back') || !this.water()) return;
     const side = this.freeHand();
     if (side === null) return;
     const at = prep.rinseAt.clone();
@@ -1333,6 +1360,9 @@ export class PracticeSystem extends createSystem({
         return this.say('Turning around');
       case 'soap':
         return this.soap();
+      case 'tapOn':
+      case 'tapOff':
+        return this.tapKey();
       case 'washHands':
         return this.washHands();
       case 'towel':
@@ -2152,7 +2182,7 @@ export class PracticeSystem extends createSystem({
     }
     if (next === 'washBoard') {
       const sink = this.reachable(StationKind.Sink);
-      if (!sink) return;
+      if (!sink || !this.water()) return;
       this.run(neta, 'Board over the sink', [move(sink, v(0.12, 0.06, -0.05), 'grasp', 0.4), hold()]);
       this.run(rice, 'Scrubbing it under the tap', [
         move(sink, v(-0.05, 0.02, 0), 'palm', 0.4),
@@ -2371,7 +2401,7 @@ export class PracticeSystem extends createSystem({
     if (!nakago.washed) {
       const sink = this.reachable(StationKind.Sink);
       if (!sink) return;
-      if (this.driver[side].busy || !this.ready(other, Held.None)) return;
+      if (this.driver[side].busy || !this.ready(other, Held.None) || !this.water()) return;
       // The insert held over the basin's middle; the other hand scrubs beside it (offsets in the chef's frame, +z toward the chef).
       this.run(side, 'The insert under the tap', [move(sink, v(0, 0.14, 0), 'grasp', 0.4, { yaw: 0 }), wait(4.2)]);
       this.run(other, 'Scrubbing the insert', [
@@ -2421,7 +2451,7 @@ export class PracticeSystem extends createSystem({
     const rice = chef.riceSide;
     const neta = chef.netaSide;
     if (!sharpen.stoneWet) {
-      if (!this.ready(neta, Held.None)) return;
+      if (!this.ready(neta, Held.None) || !this.water()) return;
       this.run(neta, 'Wetting the stone', [
         move(stone, v(0, 0.1, 0), 'grasp', 0.3),
         move(stone, v(0, 0.045, 0), 'grasp', 0.15),

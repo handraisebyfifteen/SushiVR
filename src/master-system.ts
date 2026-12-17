@@ -17,7 +17,7 @@ import {
 import { coach, type Grade, type MistakeKey, type StepKey, type StockWarning } from './coach.js';
 import { debugLines } from './debug.js';
 import { fishOrder } from './fish-order.js';
-import { chef, cupboard, cure, day, holdingAnything, nakago, nakagoWanted, orderKind, orderNeta, type Place, prep, progress, range, service, prawn, shari, sharpen, sharpenWanted, staff, tamago, tea, tsume } from './game-state.js';
+import { chef, cupboard, cure, day, holdingAnything, nakago, nakagoWanted, orderKind, orderNeta, type Place, prep, progress, range, service, prawn, shari, sharpen, sharpenWanted, staff, tamago, tap, tea, tsume } from './game-state.js';
 import { BACK_ROW_Z, DRAIN_SPOT_X, FOOD_SHELF_X, FOOD_SHELF_Z, RANGE_HEIGHT, SINK_BASIN_X, SINK_TOP, STOVE_X, WORKTABLE_X } from './layout.js';
 import { handedness, sideSign, sideX } from './handedness.js';
 import { hands } from './hands.js';
@@ -45,6 +45,8 @@ const STEP_WORDS: Record<StepKey, string> = {
   turnFront: 'Turn back to the bar',
   soap: 'Soap first',
   washHands: 'Both hands under the water',
+  tapOn: 'Open the tap: lift the lever',
+  tapOff: 'Shut the tap',
   towel: 'Pinch the towel to dry',
   takeCloth: 'Rinse the cloth',
   wipeBoard: 'Wipe the board',
@@ -180,6 +182,10 @@ const STEP_WORDS: Record<StepKey, string> = {
   serveTea: 'Tea: onto the tsukedai',
 };
 
+/** The steps done under running water, and those between two of them (the tap may stay open). */
+const TAP_STEPS: ReadonlySet<StepKey> = new Set<StepKey>(['washHands', 'rinseCloth', 'washBoard', 'washNakago', 'rinseFish', 'rinseCure', 'wetStone', 'rinseKnife']);
+const TAP_STAYS: ReadonlySet<StepKey> = new Set<StepKey>(['soap', 'sharpen', 'dryNakago', 'rackNakago']);
+
 const MISTAKE_WORDS: Record<MistakeKey, string> = {
   needSoap: 'Soap first',
   soapInService: 'No soap now',
@@ -188,6 +194,8 @@ const MISTAKE_WORDS: Record<MistakeKey, string> = {
   wrongHand: 'Other hand',
   knifeUnwiped: 'Wipe the blade',
   dullEdge: 'The edge caught: draw it again',
+  tapShut: 'No water: open the tap',
+  tapLeftOn: 'The tap is still running',
   clothWithNeta: 'Not with neta in hand: wipe after serving',
 };
 
@@ -418,7 +426,7 @@ export class MasterSystem extends createSystem({
   update(delta: number): void {
     this.readEvents();
 
-    const step = this.computeStep();
+    const step = this.withTap(this.computeStep());
     masterApi.step = step;
     if (step !== this.step) {
       this.step = step;
@@ -512,6 +520,14 @@ export class MasterSystem extends createSystem({
   }
 
   // ---- which step comes next ------------------------------------------------
+
+  /** Water first: the tap is opened for a step that washes, and shut again before the sink is left. An empty hand works it. */
+  private withTap(step: StepKey | null): StepKey | null {
+    if (!chef.facingBack || !chef.hands.some((h) => h.holding === Held.None)) return step;
+    if (chef.at !== 'seat' && chef.at !== 'sink' && chef.at !== 'drain') return step;
+    if (step && TAP_STEPS.has(step)) return tap.on ? step : 'tapOn';
+    return tap.on && !(step && TAP_STAYS.has(step)) ? 'tapOff' : step;
+  }
 
   private computeStep(): StepKey | null {
     const [L, R] = chef.hands;
@@ -1049,6 +1065,8 @@ export class MasterSystem extends createSystem({
         return StationKind.Soap;
       case 'washHands':
       case 'rinseCloth':
+      case 'tapOn':
+      case 'tapOff':
         return StationKind.Sink;
       case 'towel':
         return StationKind.Towel;
@@ -1207,6 +1225,10 @@ export class MasterSystem extends createSystem({
         return;
       case 'putTool':
         out.copy(prep.scalerHeld ? prep.scalerAt : prep.tweezersAt).add(this.tmp.set(0, 0.12, 0));
+        return;
+      case 'tapOn':
+      case 'tapOff':
+        out.copy(tap.leverAt).add(this.tmp.set(0, 0.12, 0));
         return;
       case 'stepSink':
         out.set(SINK_BASIN_X, SINK_TOP + 0.3, BACK_ROW_Z + 0.15);
@@ -1645,6 +1667,17 @@ export class MasterSystem extends createSystem({
         a.copy(soap).add(off.set(0, 0.14, 0));
         b.copy(soap).add(off.set(0, 0.02, 0));
         rice.pose(this.there(k, a, b), yaw, 0, k > 0.35 && k < 0.65 ? 1 : 0);
+        return true;
+      }
+      case 'tapOn':
+      case 'tapOff': {
+        // An empty hand takes the lever and lifts it, or presses it down.
+        const hand = chef.hands[chef.riceSide].holding === Held.None ? rice : neta;
+        const k = this.phase(1.6);
+        const up = step === 'tapOn' ? 0.03 : -0.03;
+        a.copy(tap.leverAt).add(off.set(0, 0, -0.1));
+        if (k < 0.5) hand.pose(this.go(k * 2, a, b.copy(tap.leverAt)), yaw, 0, k > 0.42 ? 1 : 0);
+        else hand.pose(this.there((k - 0.5) * 2, tap.leverAt, b.copy(tap.leverAt).add(off.set(0, up, 0))), yaw, 0, 1);
         return true;
       }
       case 'wetStone': {

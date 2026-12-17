@@ -92,6 +92,12 @@ export const SINK_BASIN_WIDTH = 0.45;
 export const SINK_BASIN_DEPTH = 0.34;
 /** Rim between the sink's front face and the basin. */
 export const SINK_FRONT_RIM = 0.04;
+/** The basin's floor below the top, and the shallow water standing on it (world height). */
+export const SINK_BASIN_DROP = 0.2;
+export const SINK_BASIN_WATER_Y = SINK_TOP - SINK_BASIN_DROP + 0.022;
+/** The faucet's spout: its lower end, and how far behind the basin's front edge the water falls. */
+export const SPOUT_Y = SINK_TOP + 0.21;
+export const SPOUT_INSET = 0.08;
 /** Top strip on the basin's right (seen facing the sink) that holds the soap. */
 export const SINK_END_STRIP = 0.125;
 /**
@@ -139,6 +145,8 @@ export const TSUKEDAI_CUSTOMER_Z = TSUKEDAI_CHEF_Z - TSUKEDAI_DEPTH;
 export const CUSTOMER_COUNTER_FAR_Z = TSUKEDAI_CUSTOMER_Z - CUSTOMER_COUNTER_DEPTH;
 export const BACK_ROW_Z = TSUKEDAI_CHEF_Z + AISLE_WIDTH;
 export const BACK_WALL_Z = BACK_ROW_Z + BACK_ROW_DEPTH;
+/** Where the tap's water falls (world; it falls at SINK_BASIN_X). */
+export const SPOUT_Z = BACK_ROW_Z + SINK_FRONT_RIM + SPOUT_INSET;
 export const WORK_COUNTER_DEPTH = MANAITA_DEPTH + WORK_COUNTER_LIP;
 export const MANAITA_Z = TSUKEDAI_CHEF_Z + MANAITA_DEPTH / 2;
 export const MANAITA_NEAR_Z = TSUKEDAI_CHEF_Z + MANAITA_DEPTH;

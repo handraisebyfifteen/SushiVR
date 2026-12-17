@@ -8,6 +8,7 @@ import {
 import {
   BACK_ROW_DEPTH,
   SINK_BASIN_DEPTH,
+  SINK_BASIN_DROP,
   SINK_BASIN_WIDTH,
   SINK_BASIN_X,
   SINK_FRONT_RIM,
@@ -15,6 +16,7 @@ import {
   SINK_TOP,
   SINK_UNIT_X,
   SINK_WIDTH,
+  SPOUT_INSET,
   TOWEL_DROP,
   TOWEL_STANDOFF,
 } from '../layout.js';
@@ -54,7 +56,7 @@ function box(w: number, h: number, d: number, material: MeshStandardMaterial, na
 /** Basin centre in the unit's own coordinates (the unit itself is placed by layout.ts). */
 export const SINK_BASIN_LOCAL_X = SINK_BASIN_X - SINK_UNIT_X;
 export { SINK_BASIN_X, SINK_TOP };
-const BASIN_DROP = 0.2;
+const BASIN_DROP = SINK_BASIN_DROP;
 
 /**
  * Prep sink unit: a stainless cabinet with two sliding doors, a top with the
@@ -155,7 +157,7 @@ export function createSinkUnit(): Group {
   const splash = box(W, 0.12, 0.03, steel, 'Backsplash');
   splash.position.set(0, top + 0.06, D / 2 - 0.015);
   const riserZ = D / 2 - 0.06;
-  const spoutZ = -D / 2 + SINK_FRONT_RIM + 0.08;
+  const spoutZ = -D / 2 + SINK_FRONT_RIM + SPOUT_INSET;
   const riser = new Mesh(new CylinderGeometry(0.014, 0.016, 0.26, seg(10), 1), steel);
   riser.name = 'FaucetRiser';
   riser.position.set(bx, top + 0.13, riserZ);
@@ -167,9 +169,22 @@ export function createSinkUnit(): Group {
   const spout = new Mesh(new CylinderGeometry(0.011, 0.013, 0.05, seg(10), 1), steel);
   spout.name = 'FaucetSpout';
   spout.position.set(bx, top + 0.235, spoutZ);
-  const handle = box(0.06, 0.012, 0.012, steelDark, 'FaucetHandle');
-  handle.position.set(bx + 0.04, top + 0.27, riserZ);
-  root.add(splash, riser, arm, spout, handle);
+  // The valve over the spout, on the arm's front end, where a seated chef reaches it: a round body, and the lever
+  // on its cap. The lever runs toward the chef (-Z); tilted up about its root (rotation.x > 0) the water runs (src/tap-system.ts).
+  const valve = new Mesh(new CylinderGeometry(0.02, 0.018, 0.045, seg(16), 1), steel);
+  valve.name = 'FaucetValve';
+  valve.position.set(bx, top + 0.265, spoutZ);
+  const lever = new Group();
+  lever.name = 'FaucetLever';
+  lever.position.set(bx, top + 0.295, spoutZ);
+  const cap = new Mesh(new CylinderGeometry(0.017, 0.02, 0.016, seg(16), 1), steel);
+  cap.name = 'FaucetCap';
+  const stem = box(0.014, 0.009, 0.06, steel, 'FaucetStem');
+  stem.position.set(0, 0.002, -0.04);
+  const grip = box(0.026, 0.011, 0.04, steelDark, 'FaucetGrip');
+  grip.position.set(0, 0.002, -0.085);
+  lever.add(cap, stem, grip);
+  root.add(splash, riser, arm, spout, valve, lever);
   return root;
 }
 

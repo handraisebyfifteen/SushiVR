@@ -1004,9 +1004,11 @@ export function createTweezers(): Group {
   return root;
 }
 
-/** The tap's water: a thin column from the spout down, origin at its top. */
+const runningWater = new MeshStandardMaterial({ color: '#D6EEF8', roughness: 0.05, transparent: true, opacity: 0.75, depthWrite: false });
+
+/** The tap's water: a column from the spout down, origin at its top. */
 export function createWaterStream(length: number): Mesh {
-  const g = new CylinderGeometry(0.004, 0.005, length, seg(8), 1);
+  const g = new CylinderGeometry(0.009, 0.007, length, seg(12), 1);
   g.translate(0, -length / 2, 0);
-  return named(new Mesh(g, water), 'TapWater');
+  return named(new Mesh(g, runningWater), 'TapWater');
 }

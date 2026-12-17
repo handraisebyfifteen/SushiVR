@@ -2,7 +2,7 @@ import { Color, createSystem, type Entity, Mesh, MeshBasicMaterial, RingGeometry
 import { coach } from './coach.js';
 import { COLOR_DONE, COLOR_WARN, feedback } from './feedback.js';
 import { progress } from './game-state.js';
-import { chef, prep, prepCleaned, type Side } from './game-state.js';
+import { chef, prep, prepCleaned, type Side, tap } from './game-state.js';
 import { onHandsChanged } from './handedness.js';
 import { hands, RubTracker } from './hands.js';
 import { overStation, stations } from './station-system.js';
@@ -30,7 +30,7 @@ const HAND_FIELDS = [
 
 /**
  * Hand and board hygiene.
- *  - Opening: soap, then hold both hands under the faucet for a few seconds
+ *  - Opening: soap, then open the tap and hold both hands under it for a few seconds
  *    (side by side: no rubbing, a headset loses hands that cover each
  *    other), then take the towel at the sink's front edge with one hand, a
  *    pinch or a fist, to dry both. Service starts when the hands are dry.
@@ -185,6 +185,14 @@ export class HygieneSystem extends createSystem({}) {
       return;
     }
     if (!this.washArmed || waiting) return;
+    if (!tap.on) {
+      // No water: noted once both hands are there (one of them may be on its way to the lever).
+      if (hands.all.every((h) => overStation(h.palm, StationKind.Sink))) tap.wash();
+      // What was washed so far waits, its gauge still shown.
+      const held = (this.washTime[0] + this.washTime[1]) / (2 * WASH_HANDS_SECONDS);
+      if (held > 0) feedback.progress(StationKind.Sink, held);
+      return;
+    }
     if (anySeen) {
       for (let i = 0; i < 2; i++) {
         if (!overStation(hands.all[i].palm, StationKind.Sink)) continue;
@@ -298,7 +306,9 @@ export class HygieneSystem extends createSystem({}) {
     // Wash the cloth under the faucet: hands get washed along with it.
     const inSink = overStation(this.tmp, StationKind.Sink);
     if (!inSink) this.rinseArmed = true;
-    const washed = this.clothRub.update(this.tmp, inSink && this.rinseArmed);
+    // With the tap shut the count waits where it is.
+    const dry = inSink && this.rinseArmed && !tap.wash();
+    const washed = dry ? this.clothRub.distance : this.clothRub.update(this.tmp, inSink && this.rinseArmed);
     if (inSink && this.rinseArmed) {
       this.rubProgress = Math.min(1, washed / RUB_WASH_CLOTH);
       feedback.progress(StationKind.Sink, this.rubProgress);

@@ -16,7 +16,7 @@ import { coach, type Grade } from './coach.js';
 import { knifeApi } from './cutting-system.js';
 import { debugLines } from './debug.js';
 import { COLOR_DONE, COLOR_WARN, feedback } from './feedback.js';
-import { chef, edgeCatches, prep, type Side, staff, wearKnife } from './game-state.js';
+import { chef, edgeCatches, prep, type Side, staff, tap, wearKnife } from './game-state.js';
 import { handedness, sideX } from './handedness.js';
 import { hands, RubTracker } from './hands.js';
 import { cureApi, nakagoApi, prepApi, rangeApi, tamagoApi, tsumeApi } from './prep-api.js';
@@ -57,7 +57,6 @@ import {
   createScaler,
   createTweezers,
   createWashBoard,
-  createWaterStream,
   PIN_LENGTH,
   SCALES_OPACITY,
 } from './scene-assets/lib/fillet-look.js';
@@ -116,8 +115,6 @@ const FISH_SLOT: Partial<Record<PrepId, [number, number]>> = {
 const FISH_BOX_YAW = Math.PI;
 /** On the wash board the fish is turned round: head on the chef's left, facing the sink. */
 const WASH_YAW = Math.PI;
-/** The tap's spout, over the wash board's middle (the long faucet reaches the basin's front). */
-const SPOUT = new Vector3(SINK_BASIN_X, SINK_TOP + 0.21, BACK_ROW_Z + SINK_FRONT_RIM + 0.08);
 const SINK_BIN_TOP = 0.42;
 /** The deba's handle, the scaler's grip: this close takes it (a fist, a pinch). */
 const TOOL_PICK = 0.07;
@@ -266,7 +263,6 @@ export class PrepCutSystem extends createSystem({
   private fishBox: Object3D | null = null;
   private fishStand: Object3D | null = null;
   private washBoard: Object3D | null = null;
-  private tapWater: Mesh | null = null;
   private sinkBin: Object3D | null = null;
   private sinkLid: Object3D | null = null;
   private sinkLidAngle = 0;
@@ -393,10 +389,6 @@ export class PrepCutSystem extends createSystem({
     this.washBoard = createWashBoard(WASH_BOARD_WIDTH, WASH_BOARD_DEPTH, WASH_BOARD_THICKNESS);
     this.washBoard.position.set(SINK_BASIN_X, SINK_TOP, WASH_BOARD_Z);
     this.world.createTransformEntity(this.washBoard);
-    this.tapWater = createWaterStream(SPOUT.y - WASH_BOARD_TOP);
-    this.tapWater.position.copy(SPOUT);
-    this.tapWater.visible = false;
-    this.world.createTransformEntity(this.tapWater);
     this.sinkBin = createTrashBin();
     this.sinkBin.name = 'SinkTrashBin';
     this.sinkBin.position.set(SINK_BIN_X, 0, SINK_BIN_Z);
@@ -475,7 +467,6 @@ export class PrepCutSystem extends createSystem({
     this.guide.visible = false;
     // Cooling goes on whichever way the chef faces.
     if (board && step?.kind === 'cool') this.updateCool(board, step, delta);
-    if (this.tapWater) this.tapWater.visible = !!wash && wash.look.steps[wash.step]?.kind === 'rinse';
     if (work && live?.kind === 'cut') this.updateCut(work, live);
     else if (work && live?.kind === 'pull') this.updatePull(work, live);
     else if (work && live?.kind === 'wipe') this.updateWipe(work);
@@ -540,7 +531,7 @@ export class PrepCutSystem extends createSystem({
     this.guide.visible = false;
     for (const m of this.materials) m.root.visible = false;
     for (const l of this.loose) for (const p of l.parts) p.visible = false;
-    for (const o of [this.fishBox, this.fishStand, this.washBoard, this.tapWater, this.sinkBin, ...this.tools.map((t) => t.object)]) if (o) o.visible = false;
+    for (const o of [this.fishBox, this.fishStand, this.washBoard, this.sinkBin, ...this.tools.map((t) => t.object)]) if (o) o.visible = false;
     console.log('[Prep] the ice box is put away');
   }
 
@@ -1213,7 +1204,7 @@ export class PrepCutSystem extends createSystem({
       if (!hand.tracked || chef.hands[side].holding !== Held.None || this.carried[side]) continue;
       const g = hand.grasp;
       const over = Math.hypot(g.x - spot.x, g.z - spot.z) < 0.09 && g.y < spot.y + 0.07 && g.y > spot.y - 0.04;
-      if (!over) continue;
+      if (!over || !tap.wash()) continue;
       rubbed = this.rinseRub.update(g, true);
       rubbing = true;
       break;

@@ -473,11 +473,15 @@ scraps and washes the board. There are no wages: they are simply called in
 or not. On the easy difficulty the cook has also readied every case item
 you do not prep.
 
-**Opening**: turn to the sink, pinch the soap pump, hold both hands
+**Opening**: turn to the sink, pinch the soap pump, open the tap (pinch or
+grip the lever over the spout: it lifts and the water runs), hold both hands
 side by side under the faucet for about three seconds (no rubbing), then
 pinch or grip the towel at the sink's front edge with either hand for a
 second. After the prep and the cleaning, this wash lets you hang the noren.
-During service wash with water only; soap now would make the food smell of it.
+The lever again shuts the tap; the water runs till you do, and the master
+reminds you if you turn away from it. Nothing is washed at the sink (hands,
+cloth, board, inserts, fish, salted trays, whetstone, blade) without running
+water. During service wash with water only; soap now would make the food smell of it.
 
 **One order** (the card above the customer shows a picture of the item, its
 name and whether wasabi is wanted):
@@ -769,6 +773,7 @@ them. To try the glasses in the emulator, set `dev.emulator.device` in
 | `src/range-system.ts` | The gas range: the pots, their knobs and heat, the hamaguri out onto the board, and the bonito belly on skewers |
 | `src/tsume-system.ts` | The tsume pot and its brush on the counter right of the board |
 | `src/prawn-system.ts` | The kuruma-ebi to order: on the board, the skewer, the pot on the boil, the ice water, peeling, onto the fingers |
+| `src/tap-system.ts` | The sink's tap: the lever over the spout opens and shuts it, the water and its sound; everything washed there asks `tap.wash()` (`src/game-state.ts`) |
 | `src/tamago-system.ts` | The full difficulty's tamago: the suribachi from the cupboard under the sink, the scallops ground in it, the eggs tapped in, mixed with chopsticks till frothy; the square pan from its hook onto a burner, heated and oiled, the batter poured, baked low, tossed once with the chopsticks, the lid pressed on and the tamago turned out onto it, cooled, into the case, the pan wiped with paper |
 | `src/scene-assets/lib/fillet-look.ts` | Stage 4's fish (a whole striped jack and flounder, a hamachi half), their fillets and filleting steps, and the sink's tools (wash board, fish box, scaler, deba, tweezers) |
 | `src/tuning.ts` | Every gameplay number: timings, tolerances, what keeps from day to day |

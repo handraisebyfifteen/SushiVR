@@ -409,6 +409,23 @@ export const range = {
   skip: null as 'near' | 'aim' | null,
 };
 
+/**
+ * The sink's tap (src/tap-system.ts): open or shut by its lever. What is
+ * washed at the sink calls `wash()` while it is being washed: true with the
+ * water running; with the tap shut the try is noted, and the master says so.
+ */
+export const tap = {
+  on: false,
+  /** Something was washed at the shut tap (the tap system reads and clears this every frame). */
+  tried: false,
+  /** The lever's grip (world). */
+  leverAt: new Vector3(),
+  wash(): boolean {
+    if (!tap.on) tap.tried = true;
+    return tap.on;
+  },
+};
+
 export type CupboardSide = 'left' | 'right';
 /** The cupboard under the sink (src/cupboard-system.ts): which half is open, and where each door's handle is (world). */
 export const cupboard = {

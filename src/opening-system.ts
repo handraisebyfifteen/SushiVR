@@ -2,7 +2,7 @@ import { createSystem, type Material, type Object3D, Quaternion, Vector3 } from 
 import { coach } from './coach.js';
 import { nakagoApi } from './prep-api.js';
 import { COLOR_DONE, COLOR_WARN, feedback } from './feedback.js';
-import { chef, day, nakago, prep, prepCleaned, prepReady, type Side, staff } from './game-state.js';
+import { chef, day, nakago, prep, prepCleaned, prepReady, type Side, staff, tap } from './game-state.js';
 import { hands, RubTracker } from './hands.js';
 import { BACK_ROW_Z, MANAITA_DEPTH, MANAITA_THICKNESS, MANAITA_WIDTH, SINK_TOP } from './layout.js';
 import { GAZE_CONE_DEG, gazeOff, GazePinch } from './gaze.js';
@@ -208,7 +208,7 @@ export class OpeningSystem extends createSystem({}) {
     if (!this.washed) {
       const other = hands.all[side === 0 ? 1 : 0];
       const over = overStation(hand.grasp, StationKind.Sink) || overStation(board.position, StationKind.Sink);
-      const rubbing = over && other.tracked && overStation(other.palm, StationKind.Sink);
+      const rubbing = over && other.tracked && overStation(other.palm, StationKind.Sink) && tap.wash();
       if (this.washRub.update(other.palm, rubbing) >= RUB_WASH_CLOTH) {
         this.washed = true;
         chef.boardDirt = 0;

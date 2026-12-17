@@ -33,6 +33,7 @@ import { LabelSystem } from './label-system.js';
 import { ShariSystem } from './shari-system.js';
 import { StaffSystem } from './staff-system.js';
 import { StationSystem } from './station-system.js';
+import { TapSystem } from './tap-system.js';
 import { TeaSystem } from './tea-system.js';
 import { TsumeSystem } from './tsume-system.js';
 import { PrawnSystem } from './prawn-system.js';
@@ -75,6 +76,7 @@ World.create(
   world.registerSystem(PlaceSystem);
   world.registerSystem(CupboardSystem);
   world.registerSystem(CustomerSystem);
+  world.registerSystem(TapSystem);
   world.registerSystem(HygieneSystem);
   world.registerSystem(NetaCaseSystem);
   world.registerSystem(RiceTubSystem);

@@ -1,7 +1,7 @@
 import { createSystem, type Entity, Euler, type Group, Quaternion, Vector3 } from '@iwsdk/core';
 import { coach } from './coach.js';
 import { COLOR_DONE, feedback } from './feedback.js';
-import { chef, nakago, nakagoWanted, prep, type Side } from './game-state.js';
+import { chef, nakago, nakagoWanted, prep, type Side, tap } from './game-state.js';
 import { hands, RubTracker } from './hands.js';
 import { BACK_ROW_Z, ICE_BOX_ICE_TOP, SINK_BASIN_X, SINK_TOP, WHETSTONE_X } from './layout.js';
 import { nakagoApi, prepApi } from './prep-api.js';
@@ -242,7 +242,7 @@ export class NakagoSystem extends createSystem({}) {
     nakago.at.copy(i.root.position).add(this.tmp.set(0, i.height / 2, 0));
     if (i.kind === 'nakago' && !i.washed) {
       const over = overStation(hand.grasp, StationKind.Sink);
-      const rubbing = over && other.tracked && overStation(other.palm, StationKind.Sink);
+      const rubbing = over && other.tracked && overStation(other.palm, StationKind.Sink) && tap.wash();
       if (this.rub.update(other.palm, rubbing) >= RUB_WASH_NAKAGO) {
         i.washed = true;
         nakago.washed = true;

@@ -3,7 +3,7 @@ import { coach } from './coach.js';
 import { debugLines } from './debug.js';
 import { COLOR_DONE, COLOR_WARN, feedback } from './feedback.js';
 import { fractionOf, kohadaScale, todaysMaterials } from './fish-order.js';
-import { chef, cure, type CureNext, prep } from './game-state.js';
+import { chef, cure, type CureNext, prep, tap } from './game-state.js';
 import { hands } from './hands.js';
 import {
   BACK_ROW_Z,
@@ -19,6 +19,8 @@ import {
   SINK_BASIN_X,
   SINK_FRONT_RIM,
   SINK_TOP,
+  SPOUT_Y,
+  SPOUT_Z,
   TIMER_X,
   TIMER_Y,
   TIMER_Z,
@@ -44,7 +46,6 @@ import {
   OPEN_THICKNESS,
   TIMER_FACE,
 } from './scene-assets/lib/cure-look.js';
-import { createWaterStream } from './scene-assets/lib/fillet-look.js';
 import { playDone, playPick, playPress, playPut, playWarn } from './sfx.js';
 import { overStation } from './station-system.js';
 import { CaseItem, Held, StationKind } from './sushi-components.js';
@@ -143,7 +144,7 @@ const CURE_READY_MINUTES = 6;
 /** A pinch this close takes salt, the salter's rim (generous: the pinch point moves as the fingers close). */
 const TAKE = 0.1;
 /** The tap's water falls here (world): over the basin's front, in front of the wash board's spout. */
-const TAP = new Vector3(SINK_BASIN_X, SINK_TOP + 0.21, BACK_ROW_Z + SINK_FRONT_RIM + 0.08);
+const TAP = new Vector3(SINK_BASIN_X, SPOUT_Y, SPOUT_Z);
 const UNDER_TAP = 0.13;
 /** A salt cell counts as white from this much salt (its alpha). */
 const WHITE = 0.5;
@@ -195,7 +196,6 @@ export class CureSystem extends createSystem({
   private pot: Group | null = null;
   private readonly potHome = new Vector3(VINEGAR_POT_X, SINK_TOP, VINEGAR_POT_Z);
   private potBy: FishId | null = null;
-  private stream: Object3D | null = null;
   private built = false;
   private readonly saltIn: [boolean, boolean] = [false, false];
   private trayHand: { side: Side; b: Batch; offset: Vector3 } | null = null;
@@ -284,10 +284,6 @@ export class CureSystem extends createSystem({
     this.water.position.copy(this.waterHome);
     this.water.visible = false;
     this.world.createTransformEntity(this.water);
-    this.stream = createWaterStream(TAP.y - SINK_TOP - 0.02);
-    this.stream.position.copy(TAP);
-    this.stream.visible = false;
-    this.world.createTransformEntity(this.stream);
     console.log(`[Cure] the drainboard is set: ${this.batches.filter((b) => b.coming).map((b) => b.id.toLowerCase()).join(' and ')}`);
   }
 
@@ -597,7 +593,6 @@ export class CureSystem extends createSystem({
   /** The salter in a hand: it follows; held under the tap long enough, its salt is washed off; let go, it goes back. */
   private updateTray(delta: number): void {
     const h = this.trayHand;
-    if (this.stream) this.stream.visible = false;
     if (!h) return;
     const hand = hands.all[h.side];
     const b = h.b;
@@ -612,8 +607,7 @@ export class CureSystem extends createSystem({
     }
     b.salter.position.copy(hand.grasp).add(h.offset);
     const under = Math.hypot(b.salter.position.x - TAP.x, b.salter.position.z - TAP.z) < UNDER_TAP && b.salter.position.y < TAP.y;
-    if (!under || !this.rinseWanted(b)) return;
-    if (this.stream) this.stream.visible = true;
+    if (!under || !this.rinseWanted(b) || !tap.wash()) return;
     b.rinse += delta;
     const fade = Math.max(0, 1 - b.rinse / CURE_RINSE_SECONDS);
     for (const sheet of [b.top, b.bed]) if (sheet) (sheet.material as unknown as { opacity: number }).opacity = fade;
@@ -979,7 +973,7 @@ export class CureSystem extends createSystem({
       b.timerText.visible = false;
       for (const p of b.parts) p.visible = false;
     }
-    for (const o of [this.bowl, this.pot, this.water, this.stream]) if (o) o.visible = false;
+    for (const o of [this.bowl, this.pot, this.water]) if (o) o.visible = false;
     this.batches = [];
     // Kept from re-building: nothing is delivered after the opening.
     this.built = true;

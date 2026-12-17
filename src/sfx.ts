@@ -123,6 +123,45 @@ export function playTone(frequency: number, seconds = 0.08, volume = 0.15): void
   osc.stop(t + seconds);
 }
 
+/**
+ * The tap's running water: a steady wash of filtered noise. Called every
+ * frame; each call keeps it up for a moment more, so it fades by itself when
+ * the game pauses and no system runs.
+ */
+export function pourWater(on: boolean): void {
+  if (!on) {
+    if (pour && ctx && pour.until > 0) {
+      pour.until = 0;
+      pour.gain.gain.cancelScheduledValues(ctx.currentTime);
+      pour.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.04);
+    }
+    return;
+  }
+  const ac = context();
+  if (!ac) return;
+  if (!pour) {
+    const src = ac.createBufferSource();
+    src.buffer = noise(ac);
+    src.loop = true;
+    const filter = ac.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 2600;
+    filter.Q.value = 0.5;
+    const gain = ac.createGain();
+    gain.gain.value = 0;
+    src.connect(filter).connect(gain).connect(ac.destination);
+    src.start();
+    pour = { gain, until: 0 };
+  }
+  const t = ac.currentTime;
+  if (t < pour.until - 0.2) return;
+  pour.until = t + 0.4;
+  pour.gain.gain.cancelScheduledValues(t);
+  pour.gain.gain.setTargetAtTime(0.06, t, 0.05);
+  pour.gain.gain.setTargetAtTime(0, pour.until, 0.05);
+}
+let pour: { gain: GainNode; until: number } | null = null;
+
 /** A short wooden clack that marks the master's word. */
 export function playClack(): void {
   const ac = context();

@@ -3,7 +3,7 @@ import { coach } from './coach.js';
 import { knifeApi } from './cutting-system.js';
 import { COLOR_DONE, feedback } from './feedback.js';
 import { fishOrder } from './fish-order.js';
-import { chef, sharpen, sharpenWanted } from './game-state.js';
+import { chef, sharpen, sharpenWanted, tap } from './game-state.js';
 import { hands, RubTracker } from './hands.js';
 import { playDone, playPick, playPut } from './sfx.js';
 import { overStation, stations } from './station-system.js';
@@ -90,7 +90,8 @@ export class SharpenSystem extends createSystem({}) {
     const inBasin = overStation(hand.grasp, StationKind.Sink);
     stone.position.copy(this.home);
     playPut();
-    if (inBasin && !sharpen.stoneWet) {
+    if (inBasin && !sharpen.stoneWet && !tap.on) coach.mistake('tapShut', StationKind.Sink);
+    if (inBasin && !sharpen.stoneWet && tap.on) {
       sharpen.stoneWet = true;
       this.look();
       feedback.flash(StationKind.Whetstone, COLOR_DONE);
@@ -131,7 +132,7 @@ export class SharpenSystem extends createSystem({}) {
 
   /** After the stone, the blade into the basin for a moment. */
   private updateRinse(delta: number): void {
-    if (!knifeApi.held || sharpen.rinsed || !overStation(knifeApi.blade, StationKind.Sink)) {
+    if (!knifeApi.held || sharpen.rinsed || !overStation(knifeApi.blade, StationKind.Sink) || !tap.wash()) {
       this.rinsing = 0;
       return;
     }
