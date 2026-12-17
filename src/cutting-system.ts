@@ -28,7 +28,7 @@ const PICK_DISTANCE = 0.1;
 const HANDLE_FROM = -0.06;
 const HANDLE_TO = -0.19;
 /** A pinch this close to the handle takes the knife; nearer the wet cloth beside it, the cloth. */
-const HANDLE_PICK = 0.07;
+const HANDLE_PICK = 0.08;
 
 /** The knife, for the roll: whether the rice hand holds it and where its blade tip is (world). */
 export const knifeApi = {
@@ -280,7 +280,10 @@ export class CuttingSystem extends createSystem({
     if (!this.knifeHeld) {
       this.guide.visible = false;
       const gripped = hand.fistStart && overStation(hand.palm, StationKind.Knife);
-      const pinched = hand.pinchStart && this.nearHandle(hand.pinchPoint(this.tmp), knifeObject);
+      // Closing the fingers moves the pinch by some centimetres: where it was aimed or where it closed, either counts.
+      const pinched =
+        hand.pinchStart &&
+        (this.nearHandle(hand.pinchPoint(this.tmp), knifeObject) || this.nearHandle(this.tmp.copy(hand.grasp), knifeObject));
       if (hand.tracked && state.holding === Held.None && (gripped || pinched)) {
         this.knifeHeld = true;
         state.holding = Held.Knife;
