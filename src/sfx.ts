@@ -183,6 +183,12 @@ export function playPress(): void {
   glide(1568, 1568, 0.07, 0.045, 0.06);
 }
 
+/** Work going on (washing, drying, wiping), `progress` 0..1 done: a soft note, higher the nearer the end. */
+export function playProgress(progress: number): void {
+  const f = 520 + 520 * progress;
+  glide(f, f, 0.07, 0.06);
+}
+
 /** A step done right (the green flash): a soft high chime. */
 export function playDone(): void {
   glide(1760, 1760, 0.09, 0.035);

@@ -2,6 +2,7 @@ import {
   BoxGeometry,
   Color,
   createSystem,
+  DoubleSide,
   Group,
   Mesh,
   MeshBasicMaterial,
@@ -11,7 +12,7 @@ import {
 } from '@iwsdk/core';
 import { chef } from './game-state.js';
 import { hands } from './hands.js';
-import { playDone, playPick, playPut, playWarn } from './sfx.js';
+import { playDone, playPick, playProgress, playPut, playWarn } from './sfx.js';
 import { type Kind, overStation, stations } from './station-system.js';
 import { Held, StationKind } from './sushi-components.js';
 import { display } from './display-settings.js';
@@ -24,6 +25,14 @@ export const COLOR_READY = new Color('#ffffff');
 export const COLOR_DONE = new Color('#7CFC8C');
 export const COLOR_WARN = new Color('#F2B134');
 const FLASH_SECONDS = 0.4;
+/** The progress gauge: a ring this big (outer radius, m), this high over the work, filling clockwise from the top in this many steps. */
+const GAUGE_RADIUS = 0.05;
+const GAUGE_HEIGHT = 0.2;
+const GAUGE_SEGMENTS = 48;
+/** The full gauge stays, green, this long. */
+const GAUGE_DONE_SECONDS = 0.8;
+/** A note is heard each time this much more is done. */
+const GAUGE_NOTES = 6;
 /** The same result sound is not repeated sooner than this (ms). */
 const SOUND_GAP_MS = 120;
 let lastSoundAt = -1e9;
@@ -35,6 +44,14 @@ export const feedback = {
   flashKind: null as Kind | null,
   flashColor: COLOR_DONE,
   flashTime: 0,
+  /** The work going on this frame and how far it is (0..1), for the gauge; cleared after drawing. */
+  progressKind: null as Kind | null,
+  progressValue: 0,
+  /** Call each frame while washing, drying or wiping at a station goes on; with 1 as it is done. */
+  progress(kind: Kind, value: number): void {
+    this.progressKind = kind;
+    this.progressValue = Math.min(1, value);
+  },
   flash(kind: Kind, color: Color): void {
     this.flashKind = kind;
     this.flashColor = color;
@@ -81,7 +98,32 @@ export class FeedbackSystem extends createSystem({}) {
   /** What each hand held last frame, so a take or a put is heard. */
   private readonly held: string[] = [Held.None, Held.None];
 
+  private gauge!: Group;
+  private gaugeFill!: Mesh<RingGeometry, MeshBasicMaterial>;
+  private gaugeKind: Kind | null = null;
+  /** How many notes the work going on has sounded. */
+  private gaugeNotes = 0;
+  /** Seconds the finished gauge still shows. */
+  private gaugeDone = 0;
+
   init(): void {
+    this.gauge = new Group();
+    this.gauge.name = 'ProgressGauge';
+    this.gauge.visible = false;
+    const back = new Mesh(
+      new RingGeometry(GAUGE_RADIUS * 0.62, GAUGE_RADIUS * 1.06, GAUGE_SEGMENTS),
+      new MeshBasicMaterial({ color: '#10161c', transparent: true, opacity: 0.6, depthTest: false }),
+    );
+    back.renderOrder = 910;
+    this.gaugeFill = new Mesh(
+      new RingGeometry(GAUGE_RADIUS * 0.68, GAUGE_RADIUS, GAUGE_SEGMENTS, 1, Math.PI / 2),
+      new MeshBasicMaterial({ color: COLOR_HINT, transparent: true, depthTest: false, side: DoubleSide }),
+    );
+    // Its steps run anticlockwise from the top: mirrored, they fill clockwise.
+    this.gaugeFill.scale.x = -1;
+    this.gaugeFill.renderOrder = 911;
+    this.gauge.add(back, this.gaugeFill);
+    this.world.createTransformEntity(this.gauge);
     for (const kind of Object.values(StationKind)) {
       const material = new MeshBasicMaterial({ color: COLOR_HINT, transparent: true, opacity: 0.6 });
       const group = new Group();
@@ -117,7 +159,40 @@ export class FeedbackSystem extends createSystem({}) {
     }
   }
 
+  /** The gauge over the work going on: it fills, sounds a rising note at each step, and is green when done. */
+  private updateGauge(delta: number): void {
+    const kind = feedback.progressKind;
+    const value = feedback.progressValue;
+    feedback.progressKind = null;
+    this.gaugeDone = Math.max(0, this.gaugeDone - delta);
+    if (kind === null || value <= 0) {
+      if (this.gaugeDone <= 0) {
+        this.gauge.visible = false;
+        this.gaugeKind = null;
+        this.gaugeNotes = 0;
+        return;
+      }
+    } else {
+      if (kind !== this.gaugeKind) this.gaugeNotes = 0;
+      this.gaugeKind = kind;
+      const done = value >= 1;
+      const notes = Math.floor(value * GAUGE_NOTES);
+      // The last step is heard as the chime of the result (feedback.flash).
+      if (notes > this.gaugeNotes && !done) playProgress(value);
+      this.gaugeNotes = notes;
+      this.gaugeDone = done ? GAUGE_DONE_SECONDS : 0;
+      this.gaugeFill.material.color.copy(done ? COLOR_DONE : COLOR_HINT);
+      // Six indices to a step of the ring.
+      this.gaugeFill.geometry.setDrawRange(0, Math.ceil(value * GAUGE_SEGMENTS) * 6);
+      const info = stations.get(kind);
+      if (info) this.gauge.position.set(info.pos.x, info.pos.y + GAUGE_HEIGHT, info.pos.z);
+      this.gauge.visible = !!info;
+    }
+    this.world.camera.getWorldQuaternion(this.gauge.quaternion);
+  }
+
   update(delta: number): void {
+    this.updateGauge(delta);
     feedback.flashTime = Math.max(0, feedback.flashTime - delta);
     // A take or a put is heard (the rice has its own rustle in the tub).
     for (let side = 0; side < 2; side++) {

@@ -62,7 +62,7 @@ export class HygieneSystem extends createSystem({}) {
   /** This hold of the cloth has already been marked as taken with the piece in hand. */
   private clothMarked = false;
   private readonly tmp = new Vector3();
-  /** Progress 0..1 of the rub in progress, for a bar in the debug panel. */
+  /** Progress 0..1 of the washing, drying or wiping going on, for the debug panel (the player sees feedback.progress). */
   rubProgress = 0;
 
   init(): void {
@@ -202,6 +202,7 @@ export class HygieneSystem extends createSystem({}) {
       return;
     }
     this.rubProgress = (l + r) / (2 * WASH_HANDS_SECONDS);
+    feedback.progress(StationKind.Sink, this.rubProgress);
     if (l < WASH_HANDS_SECONDS || r < WASH_HANDS_SECONDS) return;
     this.washed();
     coach.done('washHands');
@@ -231,6 +232,7 @@ export class HygieneSystem extends createSystem({}) {
     }
     this.dryTime += delta;
     this.rubProgress = Math.min(1, this.dryTime / DRY_HANDS_SECONDS);
+    feedback.progress(StationKind.Towel, this.rubProgress);
     if (this.dryTime < DRY_HANDS_SECONDS) return;
     this.dryTime = 0;
     for (const h of chef.hands) {
@@ -280,7 +282,10 @@ export class HygieneSystem extends createSystem({}) {
     const board = stations.get(StationKind.CuttingBoard);
     const onBoard = !!board && overStation(this.tmp, StationKind.CuttingBoard) && this.tmp.y < board.pos.y + 0.08;
     const wiped = this.boardRub.update(this.tmp, onBoard);
-    if (onBoard && chef.boardDirt > 0) this.rubProgress = Math.min(1, wiped / RUB_WIPE_BOARD);
+    if (onBoard && chef.boardDirt > 0) {
+      this.rubProgress = Math.min(1, wiped / RUB_WIPE_BOARD);
+      feedback.progress(StationKind.CuttingBoard, this.rubProgress);
+    }
     if (wiped >= RUB_WIPE_BOARD && chef.boardDirt > 0) {
       chef.boardDirt = 0;
       chef.clothDirty = true;
@@ -294,7 +299,10 @@ export class HygieneSystem extends createSystem({}) {
     const inSink = overStation(this.tmp, StationKind.Sink);
     if (!inSink) this.rinseArmed = true;
     const washed = this.clothRub.update(this.tmp, inSink && this.rinseArmed);
-    if (inSink && this.rinseArmed) this.rubProgress = Math.min(1, washed / RUB_WASH_CLOTH);
+    if (inSink && this.rinseArmed) {
+      this.rubProgress = Math.min(1, washed / RUB_WASH_CLOTH);
+      feedback.progress(StationKind.Sink, this.rubProgress);
+    }
     if (washed >= RUB_WASH_CLOTH) {
       this.rinseArmed = false;
       chef.clothDirty = false;
