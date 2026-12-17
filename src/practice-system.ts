@@ -23,7 +23,7 @@ import { fishOrderApi } from './fish-order-system.js';
 import { type Kind, stations } from './station-system.js';
 import { CaseItem, Customer, Held, NigiriStage, Piece, StationKind } from './sushi-components.js';
 import { TurnSystem } from './turn-system.js';
-import { AWASEZU_SECONDS, CURE_RINSE_SECONDS, OCTOPUS_DIP_SECONDS, SHARI_SCOOPS } from './tuning.js';
+import { AWASEZU_SECONDS, CURE_RINSE_SECONDS, DRY_HANDS_SECONDS, OCTOPUS_DIP_SECONDS, SHARI_SCOOPS, WASH_HANDS_SECONDS } from './tuning.js';
 import { chefRiceInService, pantry } from './pantry.js';
 import { phoneBookApi, type PhoneRowId } from './phone-book-system.js';
 import { phoneApi } from './phone-system.js';
@@ -599,34 +599,29 @@ export class PracticeSystem extends createSystem({
         move(at, v(x, 0.36, 0), 'palm', 0.35),
         // Down into the basin, under the faucet: chest-to-belly height for a seated chef.
         move(at, v(x, -0.06, 0), 'palm', 0.25),
-        rub(at, v(x, -0.06, 0), 'palm', 1.4, 0.035, 2.5, washedJustNow, side * Math.PI),
+        // Held still, side by side, till the game has counted them washed.
+        rub(at, v(x, -0.06, 0), 'palm', WASH_HANDS_SECONDS + 1, 0, 1, washedJustNow),
         move(at, v(x, 0.36, 0), 'palm', 0.2),
         this.rest(side),
       ]);
     }
   }
 
-  /** 3: both hands onto the towel hanging under the sink, then two fists to dry them. */
+  /** 3: one hand pinches the towel at the sink's front edge, which dries both. */
   private towel(): void {
+    const side = this.freeHand();
     const at = this.reachable(StationKind.Towel);
-    if (!at) return;
-    if (this.driver[0].busy || this.driver[1].busy) return this.say('Hands are busy');
-    if (chef.hands[0].holding !== Held.None || chef.hands[1].holding !== Held.None) {
-      return this.say('Put things down first');
-    }
-    for (const side of [0, 1] as const) {
-      // In the chef's frame the towel is ahead (-z); its front face is toward the chef (+z).
-      const x = side === 0 ? -0.06 : 0.06;
-      this.run(side, 'Gripping the towel', [
-        move(at, v(x, 0.2, 0.14), 'palm', 0.35),
-        move(at, v(x, 0.11, 0.035), 'palm', 0.2),
-        pose('fist'),
-        wait(0.35),
-        pose('default'),
-        move(at, v(x, 0.2, 0.14), 'palm', 0.2),
-        this.rest(side),
-      ]);
-    }
+    if (side === null || !at) return;
+    this.run(side, 'Drying on the towel', [
+      move(at, v(0, 0.14, 0.04), 'grasp', 0.35),
+      move(at, v(0, 0.01, 0.01), 'grasp', 0.2),
+      pinch(1),
+      wait(DRY_HANDS_SECONDS + 0.2),
+      pinch(0),
+      wait(0.05),
+      move(at, v(0, 0.14, 0.04), 'grasp', 0.2),
+      this.rest(side),
+    ]);
   }
 
   /** C: take the wet cloth with the right hand, or put it back. */

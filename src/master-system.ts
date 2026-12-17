@@ -44,8 +44,8 @@ const STEP_WORDS: Record<StepKey, string> = {
   turnBack: 'Turn around: behind you',
   turnFront: 'Turn back to the bar',
   soap: 'Soap first',
-  washHands: 'Rub under the tap',
-  towel: 'Dry your hands',
+  washHands: 'Both hands under the water',
+  towel: 'Pinch the towel to dry',
   takeCloth: 'Rinse the cloth',
   wipeBoard: 'Wipe the board',
   rinseCloth: 'Rinse the cloth',
@@ -1676,20 +1676,21 @@ export class MasterSystem extends createSystem({
       case 'washHands': {
         const sink = this.stationPos(StationKind.Sink);
         if (!sink) return false;
-        const s = Math.sin(this.phase(1.2) * Math.PI * 2) * 0.05;
-        // At the rim, just into the basin, where the hands wash.
-        rice.pose(a.copy(sink).add(off.set(0.06 * side * hs, 0.01, s)), yaw, 0, 0);
-        neta.pose(b.copy(sink).add(off.set(-0.06 * side * hs, 0.01, -s)), yaw, 0, 0);
+        const s = Math.sin(this.phase(2.4) * Math.PI * 2) * 0.01;
+        // At the rim, just into the basin, held side by side: apart, so the headset sees both.
+        rice.pose(a.copy(sink).add(off.set(0.08 * side * hs, 0.01 + s, 0)), yaw, 0, 0);
+        neta.pose(b.copy(sink).add(off.set(-0.08 * side * hs, 0.01 + s, 0)), yaw, 0, 0);
         return true;
       }
       case 'towel': {
-        // Both hands on the front of the hanging towel, gripping and letting go.
+        // One hand comes down on the towel's fold, pinches it and holds.
         const towel = this.stationPos(StationKind.Towel);
         if (!towel) return false;
-        const curl = 0.5 + 0.5 * Math.sin(this.phase(1.2) * Math.PI * 2);
-        const toward = back ? -0.035 : 0.035; // from the towel toward the chef
-        rice.pose(a.copy(towel).add(off.set(0.06 * side * hs, 0.11, toward)), yaw, curl, 0);
-        neta.pose(b.copy(towel).add(off.set(-0.06 * side * hs, 0.11, toward)), yaw, curl, 0);
+        const k = this.phase(2.4);
+        const toward = back ? -0.08 : 0.08; // the palm stays toward the chef, the fingers on the towel
+        a.copy(towel).add(off.set(0, 0.16, toward));
+        b.copy(towel).add(off.set(0, 0.04, toward));
+        rice.pose(this.go(Math.min(1, k * 3), a, b), yaw, 0, k > 0.35 && k < 0.9 ? 1 : 0);
         return true;
       }
       case 'rinseCloth': {

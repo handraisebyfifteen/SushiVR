@@ -258,7 +258,15 @@ export const PIECES_PER_WASH = 5;
 export const BOARD_DIRT_PER_CUT = 0.35;
 export const BOARD_DIRT_PER_NIGIRI = 0.35;
 /** Rub distance (total palm travel) needed for each cleaning action. */
-export const RUB_WASH_HANDS = 0.5;
+/**
+ * Each hand is washed by this long under the water (s), without rubbing: a
+ * headset loses hands that cover each other (Quest 3S, 2026-12-17). Out of
+ * the sink for less than WASH_KEEP_SECONDS, what is washed so far is kept.
+ */
+export const WASH_HANDS_SECONDS = 3;
+export const WASH_KEEP_SECONDS = 1.5;
+/** One hand holding the towel this long (s) dries both. */
+export const DRY_HANDS_SECONDS = 1;
 export const RUB_WASH_CLOTH = 0.4;
 /** The other hand's scrubbing travel (m) that washes one of the fish shop's inserts held under the tap (one insert at a time). */
 export const RUB_WASH_NAKAGO = 0.3;

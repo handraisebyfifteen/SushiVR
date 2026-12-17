@@ -190,10 +190,11 @@ export function createSoap(): Group {
 }
 
 /**
- * Hand towel hanging over a small stainless bar on the sink cabinet front,
- * for drying both hands (grip it with both hands) after washing. Origin: the
- * bottom hem of the front panel, which faces -Z; the cabinet face is
- * TOWEL_STANDOFF behind the bar, where the two brackets end.
+ * Hand towel hanging over a small stainless bar at the sink's front edge,
+ * for drying both hands (take it with either) after washing. Origin: the
+ * bottom hem of the front panel, which faces -Z; the edge's face is
+ * TOWEL_STANDOFF behind the origin, where the two brackets end, 4 cm under
+ * the bar they carry.
  */
 export function createTowel(): Group {
   const root = new Group();
@@ -209,9 +210,11 @@ export function createTowel(): Group {
   bar.position.set(0, barY, barZ);
   root.add(bar);
   for (const side of [-1, 1]) {
-    const bracket = box(0.012, 0.024, TOWEL_STANDOFF - barZ + 0.002, steel, 'Bracket');
-    bracket.position.set(side * (W / 2 + 0.015), barY, (barZ + TOWEL_STANDOFF) / 2);
-    root.add(bracket);
+    const bracket = box(0.012, 0.016, TOWEL_STANDOFF - barZ + 0.008, steel, 'Bracket');
+    bracket.position.set(side * (W / 2 + 0.015), barY - 0.04, (barZ + TOWEL_STANDOFF) / 2 - 0.003);
+    const post = box(0.012, 0.046, 0.012, steel, 'Post');
+    post.position.set(side * (W / 2 + 0.015), barY - 0.017, barZ);
+    root.add(bracket, post);
   }
   // Cloth: front panel down to the hem, a rounded fold over the bar, a shorter back panel.
   const front = box(W, barY, t, cloth, 'FrontPanel');

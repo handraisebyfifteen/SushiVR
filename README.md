@@ -91,7 +91,7 @@ stand at your right, between knee and waist, under the counter where the
 customers do not see it (high enough for the headset to see your hand go
 in); its lid slides aside as your hand reaches in
 and closes once you have the rice. Behind you are the prep sink with its faucet, the soap and a hand
-towel hanging on a bar under the sink's front edge; on the sink's right
+towel hanging on a bar at the sink's front edge; on the sink's right
 stand a stainless work table, wide enough for the hangiri with the ohitsu
 beside it (a three-sho gas rice cooker underneath, the hangiri and paddle
 hung on the wall above), and a four-burner gas range with an oven, its
@@ -473,9 +473,10 @@ scraps and washes the board. There are no wages: they are simply called in
 or not. On the easy difficulty the cook has also readied every case item
 you do not prep.
 
-**Opening**: turn to the sink, pinch the soap pump, rub both hands under the
-faucet, then put both hands on the towel hanging under the sink and grip it
-(two fists). After the prep and the cleaning, this wash lets you hang the noren.
+**Opening**: turn to the sink, pinch the soap pump, hold both hands
+side by side under the faucet for about three seconds (no rubbing), then
+pinch or grip the towel at the sink's front edge with either hand for a
+second. After the prep and the cleaning, this wash lets you hang the noren.
 During service wash with water only; soap now would make the food smell of it.
 
 **One order** (the card above the customer shows a picture of the item, its
