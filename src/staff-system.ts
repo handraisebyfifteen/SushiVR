@@ -138,7 +138,7 @@ export class StaffSystem extends createSystem({}) {
       body.add(apron);
     }
     root.add(body);
-    // Both keep clear of the master (beside the chef on the left): the cook along the front of the
+    // Both keep clear of the chef: the cook along the front of the
     // aisle to the ice box's end; the part-timer behind the chef to the board's right.
     const way = cook
       ? path([new Vector3(KITCHEN_X, 0, AISLE_CENTER_Z - 0.2), new Vector3(END_X + 0.17, 0, AISLE_CENTER_Z - 0.38), new Vector3(ICE_BOX_X - 0.33, 0, AISLE_CENTER_Z - 0.3)], 0)

@@ -650,3 +650,13 @@ export const prawn = {
   /** The last boiled prawn's grade (read when the nigiri is served). */
   lastBoil: null as 'Excellent' | 'Good' | 'Poor' | 'Bad' | null,
 };
+
+/**
+ * The knife's turn: it is held, a saku is on the board, or a squeezed roll
+ * is there (also once cut, for wiping the knife), or the prep is on. The rice and the knife are never worked at the same
+ * time (the owner, 2026-12-23), so then the ohitsu leaves the hand alone,
+ * and only then do hooked fingers take the knife.
+ */
+export function knifeTurn(): boolean {
+  return prep.active || progress.knifeHeld || progress.sakuOnBoard || progress.squeezed;
+}

@@ -172,7 +172,7 @@ export class DebugHudSystem extends createSystem({
     const hygiene = s.needsWash ? 'needs wash' : s.needsTowel ? 'needs towel' : s.wet ? 'wet' : 'clean';
     if (!h.tracked) return `${tag}: not tracked  ${hygiene} dirt ${s.dirt.toFixed(1)} holds ${s.holding}`;
     const g = h.fist ? 'fist' : h.pinch ? 'pinch' : 'open';
-    return `${tag}: ${g} curl ${h.curl.toFixed(2)} yaw ${h.yawDeg.toFixed(0)}  ${hygiene} dirt ${s.dirt.toFixed(1)} holds ${s.holding}`;
+    return `${tag}: ${g} curl ${h.curl.toFixed(2)} hook ${h.hookDeg.toFixed(0)} turn ${h.turnDeg.toFixed(0)}/${h.pinchTurnDeg.toFixed(0)} yaw ${h.yawDeg.toFixed(0)}  ${hygiene} dirt ${s.dirt.toFixed(1)} holds ${s.holding}`;
   }
 
   private addLabel(entity: Entity, text: string, lift: number): void {

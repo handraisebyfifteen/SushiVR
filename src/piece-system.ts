@@ -22,7 +22,7 @@ import { coach, type Grade } from './coach.js';
 import { customerApi } from './customer-system.js';
 import { COLOR_DONE, COLOR_WARN, feedback } from './feedback.js';
 import { canTakeRice } from './pantry.js';
-import { chef, type JudgeKind, prawn, prep, progress, service, shari } from './game-state.js';
+import { chef, type JudgeKind, knifeTurn, prawn, prep, progress, service, shari } from './game-state.js';
 import type { HandReader } from './hand-reader.js';
 import { sideSign } from './handedness.js';
 import { hands, RubTracker } from './hands.js';
@@ -42,6 +42,9 @@ import {
   JUDGE_EXCELLENT_MS,
   JUDGE_GOOD_MS,
   JUDGE_POOR_MS,
+  RICE_HOOK_DEG,
+  TUB_REACH_Y,
+  TUB_STAY_SECONDS,
   SERVE_HOLD_SECONDS,
   STALE_SECONDS,
   TEMPO_MS,
@@ -82,7 +85,8 @@ export const pieceApi = {
 /**
  * The piece being made, whatever its kind, and what all kinds share:
  *  - the rice hand dips in the tezu (beat 1), reaches down to the rice tub
- *    on the right and comes back up with rice (beat 2, judged); a fist
+ *    on the right and hooks its fingers into the rice (beat 2, judged; a
+ *    hand whose hook was not seen still comes back up with rice); a fist
  *    rounds it;
  *  - wasabi with the index finger (where it goes is the kind's);
  *  - a ring shrinks to a target ring on every beat, and each timed touch is
@@ -132,6 +136,11 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
   private metronomeUntil = 0;
   private lastBeat = -1;
   private inTub = false;
+  /** The rice hand's straightest fingers since it went into the tub (degrees); a dry hand has been told so. */
+  private tubOpenHook = 0;
+  private toldDry = false;
+  /** Seconds the hand has been down in the tub this time (a hand lost there counts on): a shorter stay was only passing. */
+  private tubTime = 0;
   private toldEmpty = false;
   private lastLowRight = false;
   private carryYawOffset = 0;
@@ -246,7 +255,7 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
       this.entity.setValue(Piece, 'cutAge', this.cutAge);
     }
 
-    this.updateTezuAndRice(riceHand, riceState);
+    this.updateTezuAndRice(riceHand, riceState, delta);
     const active = this.active;
     if (!active) {
       // No piece yet: a nori strip starts a gunkan, a half sheet on the mat a
@@ -272,7 +281,7 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
 
   // ---- tezu and rice -------------------------------------------------------
 
-  private updateTezuAndRice(hand: HandReader, state: (typeof chef.hands)[0]): void {
+  private updateTezuAndRice(hand: HandReader, state: (typeof chef.hands)[0], delta: number): void {
     if (!hand.tracked && !this.inTub) return;
     if (!chef.open || chef.facingBack) return;
     const free = state.holding === Held.None;
@@ -288,6 +297,11 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
     // Reaching down to the rice tub on the rice hand's side: by zone, or by leaving the camera's view there.
     const lowRight = hand.tracked && hand.palm.y < TUB_MAX_Y && hand.palm.x * sideSign() > TUB_MIN_X && hand.palm.z > TUB_MIN_Z;
     const inZone = hand.tracked && overStation(hand.palm, StationKind.RiceTub);
+    // The knife stands right beside the tub: in its turn a hand here is on its way to it.
+    if (knifeTurn()) {
+      this.inTub = this.lastLowRight = false;
+      return;
+    }
     // On full the ohitsu can run out (src/pantry.ts): an empty one gives nothing; nor one fetched off its stand for a batch in service (src/shari-system.ts).
     const tubHome = shari.inTub || (!prep.active && shari.step === 'done');
     const riceIn = tubHome && canTakeRice();
@@ -299,33 +313,61 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
     if (riceIn) this.toldEmpty = false;
     if (riceIn && free && !this.hasRice && !this.inTub && (inZone || lowRight || (!hand.tracked && this.lastLowRight))) {
       this.inTub = true;
+      this.tubOpenHook = Infinity;
+      this.toldDry = false;
+      this.tubTime = 0;
       playRustle();
     }
     this.lastLowRight = lowRight;
+    if (this.inTub && (!hand.tracked || (inZone && hand.palm.y < TUB_REACH_Y))) this.tubTime += delta;
+    // In the tub: the index, middle and ring fingers hook, and the rice is in the hand at once.
+    if (this.inTub && hand.tracked && (inZone || lowRight)) {
+      this.tubOpenHook = Math.min(this.tubOpenHook, hand.hookDeg);
+      if (hand.hookDeg - this.tubOpenHook >= RICE_HOOK_DEG && free) {
+        if (state.wet) {
+          this.inTub = false;
+          this.takeRice(state, 'hooked');
+        } else if (!this.toldDry && this.tubTime >= TUB_STAY_SECONDS) {
+          this.toldDry = true;
+          this.dryHand();
+        }
+      }
+    }
     if (this.inTub && hand.tracked && hand.palm.y > COUNTER_Y && !lowRight && !inZone) {
       this.inTub = false;
       if (state.wet && free) {
-        this.hasRice = true;
-        state.holding = Held.Rice;
-        // A new loose lump from the tub.
-        this.rice.scale.set(1, 1, 1);
-        this.rice.rotation.set(0, 0, 0);
-        this.shari.reseed(1 + Math.random() * 6);
-        this.shariLevel = 0;
-        this.shari.shape(0);
-        this.rice.visible = true;
-        this.judges[0] = this.judge(0);
-        this.entity.setValue(Piece, 'judgeRice', this.judges[0]);
-        if (this.stage === NigiriStage.Neta) this.setStage(NigiriStage.Rice);
-        coach.done('rice');
-        console.log(`[Piece] rice taken (beat 2: ${this.judges[0]})`);
-      } else {
-        coach.nudge();
-        console.log('[Piece] dry hand: no rice came back');
+        this.takeRice(state, 'came up');
+      } else if (!this.toldDry && this.tubTime >= TUB_STAY_SECONDS) {
+        this.dryHand();
       }
     }
     // Fist with the rice still on the rice hand: it rounds up.
     if (this.hasRice && hand.fistStart && state.holding === Held.Rice) this.shariLevel = Math.max(this.shariLevel, 1);
+  }
+
+  private takeRice(state: (typeof chef.hands)[0], how: string): void {
+    this.hasRice = true;
+    state.holding = Held.Rice;
+    // A new loose lump from the tub.
+    this.rice.scale.set(1, 1, 1);
+    this.rice.rotation.set(0, 0, 0);
+    this.shari.reseed(1 + Math.random() * 6);
+    this.shariLevel = 0;
+    this.shari.shape(0);
+    this.rice.visible = true;
+    playRustle();
+    this.judges[0] = this.judge(0);
+    this.entity.setValue(Piece, 'judgeRice', this.judges[0]);
+    if (this.stage === NigiriStage.Neta) this.setStage(NigiriStage.Rice);
+    coach.done('rice');
+    console.log(`[Piece] rice taken, ${how} (beat 2: ${this.judges[0]})`);
+  }
+
+  /** Rice does not come with a dry hand: the tezu lights up and the master asks for it. */
+  private dryHand(): void {
+    feedback.flash(StationKind.Tezu, COLOR_WARN);
+    coach.nudge();
+    console.log('[Piece] dry hand: no rice, tezu first');
   }
 
   updateWasabi(riceHand: HandReader, canTake: boolean): void {

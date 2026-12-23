@@ -1,16 +1,12 @@
 import {
   BoxGeometry,
-  CylinderGeometry,
   createSystem,
   DoubleSide,
   type Entity,
   Group,
-  Matrix4,
   Mesh,
   MeshBasicMaterial,
-  MeshStandardMaterial,
   Quaternion,
-  SphereGeometry,
   type Sprite,
   Vector3,
 } from '@iwsdk/core';
@@ -24,7 +20,6 @@ import { hands } from './hands.js';
 import { CORE_FROM, MENU, NETA } from './menu.js';
 import { playClack } from './sfx.js';
 import { type Kind, overStation, stations } from './station-system.js';
-import { type BoxPart, mergeGeometries, partMatrix } from './scene-assets/lib/batch.js';
 import { CaseItem, Held, Master, StationKind } from './sushi-components.js';
 import { makeTextSprite, makeTurnArrowSprite } from './text-sprites.js';
 import {
@@ -32,13 +27,11 @@ import {
   MASTER_FIRST_HINT_SECONDS,
   MASTER_HINT_IDLE_SECONDS,
   MASTER_LEARNED_COUNT,
-  MASTER_POSITION,
   MASTER_WORD_SECONDS,
   TEMPO_MS,
 } from './tuning.js';
 import { display } from './display-settings.js';
 
-import { seg, seg2 } from './scene-assets/lib/detail.js';
 /** Fixed words for each step; takeSaku and place depend on the order. */
 const STEP_WORDS: Record<StepKey, string> = {
   turnBack: 'Turn around: behind you',
@@ -59,7 +52,7 @@ const STEP_WORDS: Record<StepKey, string> = {
   putKnife: 'Set the knife down',
   takeNeta: 'Pick up the slice',
   tezu: 'Tezu first',
-  rice: 'Rice: low right',
+  rice: 'Hook the rice',
   wasabi: 'Dab the wasabi',
   join: 'Hands together',
   touch1: 'Press on the beat',
@@ -214,14 +207,7 @@ const PIECE_STEPS = new Set<StepKey>([
 ]);
 const TURN_STEPS = new Set<StepKey>(['turnBack', 'turnFront']);
 
-const GESTURE_SECONDS = 0.9;
 const WORD_LIFT = 0.17;
-const FACE_TURN_RATE = 4;
-/** The master's sleeves (square, metres) and hands (wrist to fingertips). */
-const SLEEVE_WIDTH = 0.085;
-const HAND_LENGTH = 0.09;
-const UNIT_BOX = new BoxGeometry(1, 1, 1);
-
 const ghostMaterial = new MeshBasicMaterial({
   color: '#4FB8FF',
   transparent: true,
@@ -291,13 +277,14 @@ class GhostHand {
 }
 
 /**
- * The master: an older chef standing beside you who shows the basic process
- * without a wall of text.
+ * The master: a voice and a pair of see-through hands that show the basic
+ * process without a wall of text. He has no body (the owner, 2026-12-23):
+ * only the guidance is needed, not a figure beside the chef.
  *  - When you are stuck on a step, he says what comes next in two or three
- *    words above the place to act, with a wooden clack, and points at it.
+ *    words above the place to act, with a wooden clack.
  *  - If you stay stuck, see-through hands show the motion in a loop.
  *  - When you make a mistake, he says a word about it right away.
- *  - After a serve he nods ("Good.") or shakes his head ("Again.").
+ *  - After a serve he says "Good." or "Again.".
  *  - Once a step has been done a few times he stays quiet about it.
  * He reads the game through the shared progress snapshot and the coach
  * channel, and never changes the game state himself.
@@ -309,10 +296,6 @@ export class MasterSystem extends createSystem({
   items: { required: [CaseItem] },
 }) {
   private entity!: Entity;
-  private figure!: Group;
-  private head!: Group;
-  private handR!: Mesh;
-  private sleeveR!: Mesh;
   private ghosts!: [GhostHand, GhostHand];
   private arrow!: Sprite;
   private words = new Map<string, Sprite>();
@@ -330,84 +313,18 @@ export class MasterSystem extends createSystem({
   private successes = new Map<string, number>();
   private totalSuccesses = 0;
   private lastSaid = '';
-  private gesture: 'none' | 'nod' | 'shake' = 'none';
-  private gestureTime = 0;
-  private facing = 0;
   private syncTime = 0;
 
-  private readonly target = new Vector3();
   private readonly tmp = new Vector3();
   private readonly a = new Vector3();
   private readonly b = new Vector3();
   private readonly c = new Vector3();
   private readonly off = new Vector3();
   private readonly q = new Quaternion();
-  private readonly handRestL = new Vector3(-0.2, 0.98, -0.1);
-  private readonly handRestR = new Vector3(0.2, 0.98, -0.1);
-  private readonly handPoint = new Vector3(0.16, 1.32, -0.34);
-  private readonly shoulderL = new Vector3(-0.215, 1.4, -0.01);
-  private readonly shoulderR = new Vector3(0.215, 1.4, -0.01);
-  private readonly up = new Vector3(0, 1, 0);
-  private readonly armDir = new Vector3();
 
   init(): void {
-    const skin = new MeshStandardMaterial({ color: '#E3C3A0', roughness: 0.8 });
-    const white = new MeshStandardMaterial({ color: '#F2EFE8', roughness: 0.9 });
-    const navy = new MeshStandardMaterial({ color: '#23304A', roughness: 0.8 });
-    this.figure = new Group();
-    this.figure.name = 'Master';
-    this.head = new Group();
-    this.head.position.y = 1.55;
-    const face = new Mesh(new SphereGeometry(0.1, seg2(16), seg2(12)), skin);
-    face.name = 'Head';
-    const headband = new Mesh(new CylinderGeometry(0.103, 0.103, 0.03, seg(20), 1), navy);
-    headband.name = 'Headband';
-    headband.position.y = 0.04;
-    this.head.add(face, headband);
-
-    // Japanese-style work clothes. The figure faces -Z, so its right is +X.
-    // The left sleeve hangs at rest and is welded into the white body; the
-    // right sleeve follows the pointing hand every frame.
-    const sleeveLen = this.armPose(this.shoulderL, this.handRestL, this.a, this.q);
-    const sleeveL = new Matrix4().compose(this.a, this.q, this.tmp.set(SLEEVE_WIDTH, sleeveLen, SLEEVE_WIDTH));
-    const whiteParts: BoxPart[] = [
-      { w: 0.38, h: 0.62, d: 0.2, x: 0, y: 1.14, z: 0 }, // top, to the hips
-      { w: 0.13, h: 0.82, d: 0.15, x: -0.08, y: 0.42, z: 0 }, // trousers
-      { w: 0.13, h: 0.82, d: 0.15, x: 0.08, y: 0.42, z: 0 },
-    ];
-    const body = new Mesh(
-      mergeGeometries([...whiteParts.map((p): [BoxGeometry, Matrix4] => [UNIT_BOX, partMatrix(p)]), [UNIT_BOX, sleeveL]]),
-      white,
-    );
-    body.name = 'Clothes';
-    // Crossed collar worn the living way: the wearer's left panel over the
-    // right, so it reads as a "y" from the front. Then the sash, the long
-    // apron and the sandals.
-    const navyParts: BoxPart[] = [
-      { w: 0.035, h: 0.35, d: 0.012, x: 0.03, y: 1.295, z: -0.106, rz: 0.475 },
-      { w: 0.035, h: 0.12, d: 0.01, x: 0.025, y: 1.395, z: -0.103, rz: -0.43 },
-      { w: 0.39, h: 0.05, d: 0.21, x: 0, y: 0.97, z: 0 },
-      { w: 0.36, h: 0.56, d: 0.012, x: 0, y: 0.68, z: -0.112 },
-      { w: 0.11, h: 0.04, d: 0.24, x: -0.08, y: 0.02, z: -0.03 },
-      { w: 0.11, h: 0.04, d: 0.24, x: 0.08, y: 0.02, z: -0.03 },
-    ];
-    const trim = new Mesh(mergeGeometries(navyParts.map((p): [BoxGeometry, Matrix4] => [UNIT_BOX, partMatrix(p)])), navy);
-    trim.name = 'Apron';
-
-    const handGeometry = new BoxGeometry(0.06, HAND_LENGTH, 0.045);
-    const handL = new Mesh(handGeometry, skin);
-    handL.name = 'HandLeft';
-    handL.position.copy(this.handRestL);
-    handL.quaternion.copy(this.q);
-    this.handR = new Mesh(handGeometry, skin);
-    this.handR.name = 'HandRight';
-    this.handR.position.copy(this.handRestR);
-    this.sleeveR = new Mesh(new BoxGeometry(SLEEVE_WIDTH, 1, SLEEVE_WIDTH), white);
-    this.sleeveR.name = 'SleeveRight';
-    this.updateRightArm();
-    this.figure.add(this.head, body, trim, handL, this.sleeveR, this.handR);
-    this.figure.position.set(MASTER_POSITION[0], MASTER_POSITION[1], MASTER_POSITION[2]);
-    this.entity = this.world.createTransformEntity(this.figure);
+    this.entity = this.world.createTransformEntity();
+    this.entity.object3D!.name = 'Master';
     this.entity.addComponent(Master, {});
 
     this.ghosts = [new GhostHand('GhostHandLeft', true), new GhostHand('GhostHandRight', false)];
@@ -461,7 +378,6 @@ export class MasterSystem extends createSystem({
 
     this.updateWord(delta);
     this.updateDemo(delta);
-    this.updateFigure(delta);
     this.sync(delta);
   }
 
@@ -481,16 +397,15 @@ export class MasterSystem extends createSystem({
     coach.doneSteps.length = 0;
 
     for (const m of coach.mistakes) {
-      // His word only if the player wants it (src/display-settings.ts); the head shake stays.
+      // His word only if the player wants it (src/display-settings.ts).
       if (display.masterWords) {
         this.anchorAtStation(m.at);
         this.say(MISTAKE_WORDS[m.key], false);
       }
-      this.startGesture('shake');
     }
     coach.mistakes.length = 0;
 
-    // The stock running low: his word only if the player wants it (no gesture).
+    // The stock running low: his word only if the player wants it.
     for (const w of coach.warnings) {
       if (!display.masterWords) continue;
       this.anchorAtStation(w.at);
@@ -509,12 +424,8 @@ export class MasterSystem extends createSystem({
     if (geta) this.wordAt.copy(geta.pos).add(this.tmp.set(0, 0.25, 0));
     else this.inFrontOfChef(this.wordAt, 0.55, -0.1);
     if (grade === 'Excellent') {
-      this.startGesture('nod');
       if (display.masterWords) this.say('Good.', false);
-    } else if (grade === 'Good') {
-      this.startGesture('nod');
     } else if (grade === 'Bad') {
-      this.startGesture('shake');
       if (display.masterWords) this.say('Again.', false);
     }
   }
@@ -1055,6 +966,8 @@ export class MasterSystem extends createSystem({
     if (step === 'potIn' && prep.onBoard === 'Octopus' && range.octopus) {
       return range.octopus === 'wait' ? 'Wait for the water to boil' : range.octopus === 'dip' ? 'Dip the leg tips till they curl out' : 'Curled: into the pot';
     }
+    // Outward: a left-handed chef turns it the other way.
+    if (step === 'rotate' && handedness.left) return 'Turn it anticlockwise';
     return STEP_WORDS[step];
   }
 
@@ -1834,7 +1747,7 @@ export class MasterSystem extends createSystem({
         if (!tub) return false;
         const k = this.phase(1.8);
         a.set(0.3 * hs, 0.92, -0.2);
-        rice.pose(this.there(k, a, b.copy(tub)), yaw, k > 0.4 && k < 0.6 ? 0.6 : 0.1, 0);
+        rice.pose(this.there(k, a, b.copy(tub)), yaw, k > 0.45 ? 0.75 : 0.1, 0);
         return true;
       }
       case 'wasabi': {
@@ -2109,67 +2022,6 @@ export class MasterSystem extends createSystem({
       default:
         return false;
     }
-  }
-
-  // ---- the master's own body ---------------------------------------------------
-
-  private startGesture(kind: 'nod' | 'shake'): void {
-    this.gesture = kind;
-    this.gestureTime = GESTURE_SECONDS;
-  }
-
-  private updateFigure(delta: number): void {
-    // Face the place the step happens (or the board).
-    const kind = this.step ? this.stepStation(this.step) : null;
-    const info = kind ? stations.get(kind) : stations.get(StationKind.CuttingBoard);
-    if (this.step && PIECE_STEPS.has(this.step)) this.target.copy(progress.pieceAt);
-    else if (info) this.target.copy(info.pos);
-    else this.target.set(0, 0.8, -0.3);
-    const dx = this.target.x - this.figure.position.x;
-    const dz = this.target.z - this.figure.position.z;
-    const want = Math.atan2(-dx, -dz);
-    let diff = want - this.facing;
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
-    this.facing += diff * Math.min(1, delta * FACE_TURN_RATE);
-    this.figure.rotation.y = this.facing;
-
-    // Point with the near hand while speaking or demonstrating.
-    const pointing = this.shownWord !== null || this.demo;
-    const hand = this.handR;
-    this.a.copy(pointing ? this.handPoint : this.handRestR);
-    hand.position.lerp(this.a, Math.min(1, delta * 6));
-    this.updateRightArm();
-
-    // Nod or shake.
-    this.head.rotation.set(0, 0, 0);
-    if (this.gestureTime > 0) {
-      this.gestureTime -= delta;
-      const k = 1 - this.gestureTime / GESTURE_SECONDS;
-      const wave = Math.sin(k * Math.PI * 4) * (1 - k);
-      if (this.gesture === 'nod') this.head.rotation.x = wave * 0.35;
-      else this.head.rotation.y = wave * 0.45;
-    }
-  }
-
-  /** The right sleeve runs from the shoulder to the wrist; the hand lines up with it. */
-  private updateRightArm(): void {
-    this.sleeveR.scale.y = this.armPose(this.shoulderR, this.handR.position, this.sleeveR.position, this.sleeveR.quaternion);
-    this.handR.quaternion.copy(this.sleeveR.quaternion);
-  }
-
-  /**
-   * Pose a unit-height sleeve from `shoulder` toward `hand` (both figure-local),
-   * ending at the wrist. Writes the sleeve centre and rotation; returns its length.
-   */
-  private armPose(shoulder: Vector3, hand: Vector3, outPos: Vector3, outQuat: Quaternion): number {
-    const dir = this.armDir.subVectors(hand, shoulder);
-    const reach = dir.length();
-    dir.multiplyScalar(1 / Math.max(reach, 1e-4));
-    outQuat.setFromUnitVectors(this.up, dir);
-    const length = Math.max(0.05, reach - HAND_LENGTH / 2);
-    outPos.copy(shoulder).addScaledVector(dir, length / 2);
-    return length;
   }
 
   private sync(delta: number): void {

@@ -15,6 +15,7 @@ import { HygieneSystem } from './hygiene-system.js';
 import { NakagoSystem } from './nakago-system.js';
 import { SharpenSystem } from './sharpen-system.js';
 import { MasterSystem } from './master-system.js';
+import { RestartTagSystem } from './restart-tag-system.js';
 import { MenuBoardSystem } from './menu-board-system.js';
 import { NameTagSystem } from './name-tag-system.js';
 import { NetaCaseSystem } from './neta-case-system.js';
@@ -87,6 +88,7 @@ World.create(
   world.registerSystem(FishOrderSystem);
   world.registerSystem(OfficeSystem);
   world.registerSystem(PhoneBookSystem);
+  world.registerSystem(RestartTagSystem);
   world.registerSystem(PantrySystem);
   world.registerSystem(StaffSystem);
   world.registerSystem(TeaSystem);

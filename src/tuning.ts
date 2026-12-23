@@ -293,8 +293,30 @@ export const WASABI_TOUCH_HEIGHT = 0.035;
 export const FLIP_PUSH_DISTANCE = 0.04;
 export const FLIP_CURL_DELTA = 0.2;
 export const FLIP_WINDOW_SECONDS = 0.5;
-/** Turn: clockwise hand rotation (degrees) while pinching that spins the piece. */
-export const ROTATE_DEG = 60;
+/**
+ * Taking rice (the owner, 2026-12-23): the index, middle and ring fingers hook
+ * in the tub. Judged by how much more they bend (degrees, both outer joints)
+ * than at their straightest since the hand went in, as the back of the hand
+ * hides the fingertips from the headset. Provisional: to be set on the Quest.
+ */
+export const RICE_HOOK_DEG = 35;
+/** A dry hand is told of the tezu only if its palm was below this height (m; the rice lies at 0.60) for this long: not one passing by. */
+export const TUB_REACH_Y = 0.74;
+export const TUB_STAY_SECONDS = 0.25;
+/** The knife is taken by the same hook as the rice, at its handle: this much more bend than at the straightest beside it. Provisional. */
+export const KNIFE_HOOK_DEG = 35;
+/** It is let go once the fingers have opened to this share of the bend they held it with (0 = as straight as on arrival). */
+export const KNIFE_OPEN_SHARE = 0.4;
+/** A squeeze counts toward that bend only up to this many degrees over the straightest, so that easing off after a hard one keeps the knife. */
+export const KNIFE_SQUEEZE_CAP_DEG = 52;
+/** The fingers must read open for this long: one bad reading does not put the knife down. */
+export const KNIFE_OPEN_SECONDS = 0.1;
+/** The straightest bend taken for granted when the hand closed on the knife without being read open beside it. */
+export const KNIFE_OPEN_DEG = 20;
+/** Turn: how far the pinched piece is turned clockwise (degrees, by the hand or between the fingers) to spin it half round. */
+export const ROTATE_DEG = 45;
+/** The pinch may slip (or the hand leave the piece) for this long without losing the turn so far. */
+export const ROTATE_GRACE_SECONDS = 0.4;
 export const SERVE_HOLD_SECONDS = 1.0;
 
 // --- rolls (hosomaki) ---
@@ -333,8 +355,6 @@ export const MASTER_DEMO_DELAY_SECONDS = 6;
 export const MASTER_WORD_SECONDS = 3;
 /** Successes after which the master stays quiet about a step. */
 export const MASTER_LEARNED_COUNT = 3;
-/** Where the master stands: beside the chef on the left, inside the counter. */
-export const MASTER_POSITION: [number, number, number] = [-0.72, 0, -0.02];
 
 /**
  * The knife's edge (包丁研ぎ): how much each cut wears it (1 = freshly

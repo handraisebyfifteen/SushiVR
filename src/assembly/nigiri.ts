@@ -21,6 +21,7 @@ import {
   JOIN_DISTANCE,
   ORIENTATION_TOLERANCE_DEG,
   ROTATE_DEG,
+  ROTATE_GRACE_SECONDS,
   TOUCH_DISTANCE,
 } from '../tuning.js';
 import { type Assembly, lineDiff, normYaw, type PieceCore } from './types.js';
@@ -57,7 +58,7 @@ const FLIP_SAMPLES = 72;
  *  5 index finger: wasabi dish, then the neta   6 palms together: rice on neta
  *  7 touch 1: fist (judged)           8 push the neta hand forward while the
  *    fingers curl: the piece rolls over, neta on top
- *  9 touch 2: pinch (judged)          10 pinch and turn the hand clockwise:
+ *  9 touch 2: pinch (judged)          10 pinch and turn it clockwise:
  *    the piece spins half a turn      11 touch 3: pinch (judged) - done.
  */
 export class NigiriAssembly implements Assembly {
@@ -71,7 +72,13 @@ export class NigiriAssembly implements Assembly {
   private readonly flipCurl = new Float32Array(FLIP_SAMPLES);
   private flipCount = 0;
   private flipHead = 0;
-  private rotateStartYaw: number | null = null;
+  /** The half turn so far (degrees outward), by the hand and between the fingers, and how long the pinch has been off. */
+  private turning = false;
+  private handTurn = 0;
+  private lineTurn = 0;
+  private lastHand = 0;
+  private lastLine = 0;
+  private turnLost = 0;
   private time = 0;
   /** The neta's own bendable copy of the slice, how far it may bend, and the shari's yaw to lie along it. */
   private drape: Drape | null = null;
@@ -190,7 +197,7 @@ export class NigiriAssembly implements Assembly {
         this.updateTouchPinch(riceHand, 2, NigiriStage.Touched2);
         break;
       case NigiriStage.Touched2:
-        this.updateRotate(riceHand);
+        this.updateRotate(riceHand, delta);
         break;
       case NigiriStage.Rotated:
         this.updateTouchPinch(riceHand, 3, NigiriStage.Done);
@@ -240,7 +247,6 @@ export class NigiriAssembly implements Assembly {
       return;
     }
     this.touch(n, next);
-    if (next === NigiriStage.Done) this.rotateStartYaw = null;
   }
 
   private touch(n: 1 | 2 | 3, next: string): void {
@@ -279,25 +285,49 @@ export class NigiriAssembly implements Assembly {
     }
   }
 
-  /** Half turn: keep pinching and turn the rice hand outward by ROTATE_DEG (clockwise; a left-handed chef's anticlockwise). */
-  private updateRotate(riceHand: HandReader): void {
-    if (!riceHand.tracked || !riceHand.pinch || riceHand.grasp.distanceTo(this.core.focus) > TOUCH_DISTANCE * 1.5) {
-      this.rotateStartYaw = null;
-      return;
+  /**
+   * Half turn: pinch the piece and turn it outward by ROTATE_DEG (clockwise;
+   * a left-handed chef's anticlockwise), with the hand or between the
+   * fingers, whichever turned further. The piece turns along as it is
+   * counted. Turning back a little and going on again is fine.
+   */
+  private updateRotate(riceHand: HandReader, delta: number): void {
+    const core = this.core;
+    const on = riceHand.tracked && riceHand.pinch && riceHand.grasp.distanceTo(core.focus) <= TOUCH_DISTANCE * 1.5;
+    const hand = riceHand.turnDeg;
+    const line = riceHand.pinchTurnDeg;
+    if (on) {
+      const out = handedness.left ? 1 : -1;
+      if (this.turning) {
+        this.handTurn = Math.max(0, this.handTurn + (hand - this.lastHand) * out);
+        this.lineTurn = Math.max(0, this.lineTurn + (line - this.lastLine) * out);
+      }
+      this.turning = true;
+      this.turnLost = 0;
+      const k = Math.min(1, Math.max(this.handTurn, this.lineTurn) / ROTATE_DEG);
+      core.pieceYaw = 180 * k * out;
+      if (k >= 1) {
+        console.log(`[Nigiri] turned half round (hand ${this.handTurn.toFixed(0)}, fingers ${this.lineTurn.toFixed(0)} deg)`);
+        this.resetTurn();
+        core.setStage(NigiriStage.Rotated);
+        coach.done('rotate');
+      }
+    } else {
+      // What the hand turns while it is off the piece does not count.
+      this.turning = false;
+      this.turnLost += delta;
+      if (this.turnLost > ROTATE_GRACE_SECONDS && (this.handTurn > 0 || this.lineTurn > 0)) {
+        this.handTurn = this.lineTurn = 0;
+        core.pieceYaw = 0;
+      }
     }
-    if (this.rotateStartYaw === null) {
-      this.rotateStartYaw = riceHand.yawDeg;
-      return;
-    }
-    // Clockwise seen from above = heading decreases; outward for the left hand is the other way.
-    const turned = normYaw(riceHand.yawDeg - this.rotateStartYaw) * (handedness.left ? 1 : -1);
-    if (turned >= ROTATE_DEG) {
-      this.core.pieceYaw += handedness.left ? -180 : 180;
-      this.rotateStartYaw = null;
-      this.core.setStage(NigiriStage.Rotated);
-      coach.done('rotate');
-      console.log('[Nigiri] turned half round');
-    }
+    this.lastHand = hand;
+    this.lastLine = line;
+  }
+
+  private resetTurn(): void {
+    this.turning = false;
+    this.handTurn = this.lineTurn = this.turnLost = 0;
   }
 
   // ---- shared hooks ---------------------------------------------------------
@@ -384,7 +414,7 @@ export class NigiriAssembly implements Assembly {
     this.drape?.bend(0);
     this.shariYaw = 0;
     this.flipCount = 0;
-    this.rotateStartYaw = null;
+    this.resetTurn();
   }
 
   publish(): void {}

@@ -494,15 +494,16 @@ name and whether wasabi is wanted):
    your fingers instead: go on at step 4; a wrong one is not taken. A hand
    that needs washing cannot touch the fish. While a door is open the order
    ticket shows on the machine housing at the left end.
-2. Right hand: take the knife by its handle, with a pinch or a fist. With
-   the left palm resting on the block, draw the blade toward you along the
+2. Right hand: take the knife by its handle: hook the fingers round it (a pinch
+   or a fist works too). With the left palm resting on the block, draw the blade toward you along the
    white guide line at its cut end: one slice, and the block, a slice
    shorter, goes back to the case.
    Wipe the blade on the wet cloth before opening your hand to put it down.
 3. Left hand: pinch the slice; it rests on your fingers.
 4. Right hand: dip in the tezu bowl (beat 1), reach down to the rice tub on
-   your right and come back up (beat 2, judged). Without tezu nothing comes
-   back. The rice comes up as a loose lump; a fist rounds it.
+   your right and hook the index, middle and ring fingers into the rice
+   (beat 2, judged): it is in your hand at once. Without tezu no rice comes.
+   It is a loose lump; a fist rounds it.
 5. If wasabi is ordered: on the way up from the tub, keep the rice in your
    other fingers and bring the right index finger down to the wasabi dish,
    then touch the slice. Wasabi can only be taken while holding the rice.
@@ -512,7 +513,8 @@ name and whether wasabi is wanted):
 8. Push the left hand gently forward while curling its fingers: the piece
    rolls over, neta on top.
 9. Touch 2: pinch the piece on the beat.
-10. Keep pinching and turn the hand clockwise: the piece spins half a turn.
+10. Keep pinching and turn the piece clockwise, with the hand or between the
+    fingers (a left-handed chef anticlockwise): it turns along, half round.
 11. Touch 3: pinch on the beat. The piece is done.
 
    The shari is shaped through the work, the way the shop's owner shapes it:
@@ -531,14 +533,13 @@ name and whether wasabi is wanted):
     (`GETA_ZONE_*` in `src/layout.ts`; `npm run layout` prints the reach).
 13. Hold a fist over the geta for a second to serve.
 
-**The master**: an older chef in white Japanese-style work clothes and a
-navy apron stands at your left and helps with the basic process, without
-text walls. If you stop making progress on a step, he says
-what comes next in two or three words above the place to act (with a wooden
-clack) and points at it. If you stay stuck, see-through blue hands show the
-motion in a loop until you start it yourself. A mistake gets a word right
-away (for example "Not that fish"). After a serve he nods, says "Good." for
-an excellent piece, or shakes his head with "Again." for a bad one. Once you
+**The master** is a voice and a pair of see-through hands (he has no body):
+he helps with the basic process, without text walls. If you stop making
+progress on a step, he says what comes next in two or three words above the
+place to act, with a wooden clack. If you stay stuck, see-through blue hands
+show the motion in a loop until you start it yourself. A mistake gets a word
+right away (for example "Not that fish"). After a serve he says "Good." for
+an excellent piece or "Again." for a bad one. Once you
 have done a step three times he stays quiet about it. The timings are in
 `src/tuning.ts` (`MASTER_*`).
 

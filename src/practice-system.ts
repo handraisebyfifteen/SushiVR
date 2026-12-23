@@ -25,6 +25,7 @@ import { CaseItem, Customer, Held, NigiriStage, Piece, StationKind } from './sus
 import { TurnSystem } from './turn-system.js';
 import { AWASEZU_SECONDS, CURE_RINSE_SECONDS, DRY_HANDS_SECONDS, OCTOPUS_DIP_SECONDS, SHARI_SCOOPS, WASH_HANDS_SECONDS } from './tuning.js';
 import { chefRiceInService, pantry } from './pantry.js';
+import { restartTagApi } from './restart-tag-system.js';
 import { phoneBookApi, type PhoneRowId } from './phone-book-system.js';
 import { phoneApi } from './phone-system.js';
 import { unlockAll } from './stage.js';
@@ -485,13 +486,15 @@ export class PracticeSystem extends createSystem({
       return;
     }
     const verbs: Record<string, () => void> = {
-      Digit1: () => this.soap(),
-      Digit2: () => this.washHands(),
+      Digit1: () => (e.shiftKey ? this.restartTag(true) : this.soap()),
+      // Shift+2: the rice hand from the lap over the ohitsu toward the knife, fingers closing on the way: the tub must not react (test).
+      Digit2: () => (e.shiftKey ? this.passTub() : this.washHands()),
       Digit3: () => this.towel(),
       KeyC: () => this.cloth(),
       KeyV: () => this.wipeBoard(),
       KeyB: () => this.rinseCloth(),
-      KeyR: () => this.returnSaku(),
+      // Shift+R: the start-again tag: asks, then yes (Shift+1: keep playing).
+      KeyR: () => (e.shiftKey ? this.restartTag(false) : this.returnSaku()),
       KeyK: () => (e.shiftKey ? this.changeHands() : this.knife()),
       KeyX: () => this.cut(),
       KeyD: () => this.sharpenKey(),
@@ -956,7 +959,8 @@ export class PracticeSystem extends createSystem({
       // The handle stands out of the knife box toward the chef, 12 cm from the knife's origin.
       move(at, v(0, 0.14, 0.12), 'palm', 0.35, { yaw: 0 }),
       move(at, v(0, 0.06, 0.12), 'palm', 0.15),
-      pose('fist'),
+      // The fingers hook round the handle, short of a fist.
+      move(at, v(0, 0.06, 0.12), 'palm', 0.12, { curl: 0.55 }),
       wait(0.12),
       moveLocal(sideV(KNIFE_READY), 'palm', 0.3),
     ]);
@@ -2102,6 +2106,23 @@ export class PracticeSystem extends createSystem({
     if (phoneBookApi.rowAt('back', at)) this.pinchCard(at, 'Phone: back');
   }
 
+  private passTub(): void {
+    const side = chef.riceSide;
+    if (!this.ready(side, Held.None)) return;
+    this.run(side, 'Over the ohitsu, not into it (test)', [
+      moveLocal(sideV(v(0.28, 0.62, 0.15)), 'palm', 0.3),
+      moveLocal(sideV(v(0.42, 0.77, 0.08)), 'palm', 0.25, { curl: 0.5 }),
+      moveLocal(sideV(v(0.56, 0.86, 0)), 'palm', 0.15),
+      moveLocal(REST[side], 'grasp', 0.35, { curl: 0 }),
+    ]);
+  }
+
+  private restartTag(keep: boolean): void {
+    const at = new Vector3();
+    if (restartTagApi.rowAt(keep ? 'cancel' : 'yes', at) || restartTagApi.rowAt('ask', at)) this.pinchCard(at, 'Start-again tag');
+    else this.say('The tag shows from the stool, facing the bar');
+  }
+
   /**
    * Pinch a point on the phone book's card, from just in front of it, with
    * the nearer empty hand. The card reads where the pinch was aimed
@@ -2524,12 +2545,17 @@ export class PracticeSystem extends createSystem({
     ]);
   }
 
-  /** L up: back out of the tub at once (judged on this beat). */
+  /** L up: the fingers hook into the rice at once (judged on this beat), and the hand comes out. */
   private riceUp(): void {
     const side = chef.riceSide;
     const d = this.driver[side];
     if (!d.busy || !d.steps.some((s) => s.kind === 'hold')) return;
-    this.run(side, 'Rice', [move(sideV(TUB_UP), ZERO, 'palm', 0.05), this.rest(side)]);
+    this.run(side, 'Rice', [
+      move(sideV(TUB_DOWN), ZERO, 'palm', 0.05, { curl: 0.7 }),
+      wait(0.1),
+      move(sideV(TUB_UP), ZERO, 'palm', 0.2),
+      moveLocal(REST[side], 'grasp', 0.35, { curl: 0 }),
+    ]);
   }
 
   /** Y: the rice hand's index finger takes wasabi from the dish and dabs it on the neta. */

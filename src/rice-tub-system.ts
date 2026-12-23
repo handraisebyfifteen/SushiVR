@@ -7,6 +7,8 @@ import { Held, StationKind } from './sushi-components.js';
 /** The rice hand counts as reaching for the tub within this horizontal radius, below this height above the rice. */
 const REACH_RADIUS = 0.32;
 const REACH_ABOVE = 0.45;
+/** The hand coming out with rice is clear of the lid this far above the rice. */
+const CLEAR_ABOVE = 0.16;
 /** How far the lid slides aside (outward, away from the chef) and lifts to clear the rim. */
 const SLIDE = 0.26;
 const LIFT = 0.02;
@@ -17,7 +19,7 @@ const CLOSE_DELAY = 0.25;
 /**
  * The ohitsu's lid works by itself, like the neta case doors: it slides
  * aside as the empty rice hand reaches down to the tub, and closes the
- * moment the rice is taken (or the hand goes away), keeping the rice warm
+ * moment the hand is out with the rice (or goes away), keeping the rice warm
  * and moist. Purely a look: the rice rule itself is in PieceSystem.
  */
 export class RiceTubSystem extends createSystem({}) {
@@ -25,7 +27,6 @@ export class RiceTubSystem extends createSystem({}) {
   private readonly closed = new Vector3();
   private open = 0;
   private away = CLOSE_DELAY;
-  private hadRice = false;
 
   update(delta: number): void {
     if (!this.findLid()) return;
@@ -34,15 +35,15 @@ export class RiceTubSystem extends createSystem({}) {
     const tub = stations.get(StationKind.RiceTub)!;
     const hand = hands.all[chef.riceSide];
     let near = false;
-    if (hand?.tracked && !chef.facingBack && chef.hands[chef.riceSide].holding === Held.None && !progress.hasRice) {
+    if (hand?.tracked && !chef.facingBack && (chef.hands[chef.riceSide].holding === Held.None || progress.hasRice)) {
       const dx = hand.palm.x - tub.pos.x;
       const dz = hand.palm.z - tub.pos.z;
-      near = dx * dx + dz * dz < REACH_RADIUS * REACH_RADIUS && hand.palm.y < tub.pos.y + REACH_ABOVE;
+      near = dx * dx + dz * dz < REACH_RADIUS * REACH_RADIUS && hand.palm.y < tub.pos.y + (progress.hasRice ? CLEAR_ABOVE : REACH_ABOVE);
+      // Rice is taken down in the tub: the lid waits for the hand to come out, but does not open again for it.
+      if (progress.hasRice && this.open < 0.5) near = false;
     }
-    // Rice in hand: close at once rather than after the delay.
-    const justTook = progress.hasRice && !this.hadRice;
-    this.hadRice = progress.hasRice;
-    this.away = near ? 0 : justTook ? CLOSE_DELAY : this.away + delta;
+    // Out with the rice: close at once rather than after the delay.
+    this.away = near ? 0 : progress.hasRice ? CLOSE_DELAY : this.away + delta;
     const target = this.away < CLOSE_DELAY ? 1 : 0;
     this.open += (target - this.open) * Math.min(1, delta * LID_SPEED);
     if (Math.abs(target - this.open) < 0.002) this.open = target;

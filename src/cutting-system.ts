@@ -1,7 +1,7 @@
 import { BoxGeometry, createSystem, type Entity, Mesh, MeshBasicMaterial, type Object3D, Quaternion, Vector3 } from '@iwsdk/core';
 import { coach } from './coach.js';
 import { COLOR_DONE, COLOR_WARN, feedback, glowObject } from './feedback.js';
-import { chef, edgeCatches, orderKind, orderTakes, prep, progress, service, type Side, wearKnife } from './game-state.js';
+import { chef, edgeCatches, knifeTurn, orderKind, orderTakes, prep, progress, service, type Side, wearKnife } from './game-state.js';
 import { homePose, type Pose, sideSign, sideX } from './handedness.js';
 import { hands, RubTracker } from './hands.js';
 import { NETA, type NetaId } from './menu.js';
@@ -11,7 +11,7 @@ import { prawnApi } from './prawn-system.js';
 import { blockLength } from './scene-assets/lib/neta-look.js';
 import { type Kind, overStation, stations } from './station-system.js';
 import { CaseItem, Held, StationKind } from './sushi-components.js';
-import { BOARD_DIRT_PER_CUT, CUT_STROKE, RUB_WIPE_KNIFE } from './tuning.js';
+import { BOARD_DIRT_PER_CUT, CUT_STROKE, KNIFE_HOOK_DEG, KNIFE_OPEN_DEG, KNIFE_OPEN_SECONDS, KNIFE_OPEN_SHARE, KNIFE_SQUEEZE_CAP_DEG, RUB_WIPE_KNIFE } from './tuning.js';
 
 /** Where a saku's uncut end rests on the board (left of centre); it runs to the right. */
 const SAKU_BOARD_LEFT = -0.2;
@@ -27,7 +27,7 @@ const PICK_DISTANCE = 0.1;
 /** The knife's handle along its own X, from the bolster to the butt (src/scene-assets/counter.scene-asset.ts createKnife). */
 const HANDLE_FROM = -0.06;
 const HANDLE_TO = -0.19;
-/** A pinch this close to the handle takes the knife; nearer the wet cloth beside it, the cloth. */
+/** A pinch or a hook of the fingers this close to the handle takes the knife; nearer the wet cloth beside it, the cloth. */
 const HANDLE_PICK = 0.08;
 
 /** The knife, for the roll: whether the rice hand holds it and where its blade tip is (world). */
@@ -73,6 +73,13 @@ export class CuttingSystem extends createSystem({
   /** The saku on the board: its uncut end, its centre and its cut end (world). */
   private readonly sakuPos = new Vector3();
   private readonly sakuMid = new Vector3();
+  /** The knife hand's finger bend (HandReader.hookDeg): the straightest beside the handle, and the most while it holds. */
+  private openHook = Infinity;
+  private heldHook = 0;
+  /** Held with the fingers round the handle (hooked or a fist), not only pinched. */
+  private wrapped = false;
+  /** Seconds the hand has read open while holding it. */
+  private openTime = 0;
   private sakuEndX = 0;
   private readonly tmp = new Vector3();
   private readonly flat = new Quaternion();
@@ -91,7 +98,7 @@ export class CuttingSystem extends createSystem({
     });
   }
 
-  update(): void {
+  update(delta: number): void {
     for (const entity of this.queries.items.entities) {
       if (!this.homes.has(entity) && entity.object3D) {
         this.homes.set(entity, { position: entity.object3D.position.clone(), quaternion: entity.object3D.quaternion.clone() });
@@ -101,7 +108,7 @@ export class CuttingSystem extends createSystem({
     if (knifeInfo && !this.knife) this.knife = knifeInfo.entity;
     if (this.onBoard) this.measureSaku(this.onBoard);
     this.updateTake();
-    this.updateKnife();
+    this.updateKnife(delta);
     this.updateHints();
     this.publish();
   }
@@ -269,7 +276,7 @@ export class CuttingSystem extends createSystem({
     if (this.onBoard === saku) this.onBoard = null;
   }
 
-  private updateKnife(): void {
+  private updateKnife(delta: number): void {
     knifeApi.held = this.knifeHeld;
     if (!this.knife) return;
     const side = chef.riceSide;
@@ -284,12 +291,22 @@ export class CuttingSystem extends createSystem({
       const pinched =
         hand.pinchStart &&
         (this.nearHandle(hand.pinchPoint(this.tmp), knifeObject) || this.nearHandle(this.tmp.copy(hand.grasp), knifeObject));
-      if (hand.tracked && state.holding === Held.None && (gripped || pinched)) {
+      // The fingers hook round the handle, as they do into the rice: only in the knife's turn, and right at it (the wet cloth is close by).
+      const beside =
+        knifeTurn() && hand.tracked && state.holding === Held.None &&
+        (this.nearHandle(this.tmp.copy(hand.palm), knifeObject) || this.nearHandle(this.tmp.copy(hand.grasp), knifeObject));
+      this.openHook = beside ? Math.min(this.openHook, hand.hookDeg) : Infinity;
+      const hooked = beside && hand.hookDeg - this.openHook >= KNIFE_HOOK_DEG;
+      if (hand.tracked && state.holding === Held.None && (gripped || pinched || hooked)) {
         this.knifeHeld = true;
+        this.wrapped = gripped || hooked;
+        this.heldHook = hand.hookDeg;
+        if (this.openHook === Infinity) this.openHook = KNIFE_OPEN_DEG;
+        this.openTime = 0;
         state.holding = Held.Knife;
         this.cutStartZ = null;
         coach.done('holdKnife');
-        console.log('[Cutting] knife in hand');
+        console.log(`[Cutting] knife in hand (${gripped ? 'fist' : pinched ? 'pinch' : 'hook'})`);
       }
       return;
     }
@@ -350,7 +367,14 @@ export class CuttingSystem extends createSystem({
       this.guide.visible = false;
     }
 
-    if ((!hand.fist && !hand.pinch) || !hand.tracked) {
+    // Fingers round the handle hold it till they open, though they never closed into a fist.
+    // Taken with a pinch, it passes to them as the grip closes.
+    if (hand.fist || hand.hookDeg - this.openHook >= KNIFE_HOOK_DEG) this.wrapped = true;
+    this.heldHook = Math.max(this.heldHook, hand.hookDeg);
+    const round = this.wrapped && hand.hookDeg > this.openHook + Math.min(this.heldHook - this.openHook, KNIFE_SQUEEZE_CAP_DEG) * KNIFE_OPEN_SHARE;
+    this.openTime = hand.fist || hand.pinch || round ? 0 : this.openTime + delta;
+    if (this.openTime >= KNIFE_OPEN_SECONDS || !hand.tracked) {
+      this.openHook = Infinity;
       // Put down: back to its place beside the board.
       if (homePose(knifeObject, this.knifeRest)) {
         knifeObject.position.copy(this.knifeRest.position);

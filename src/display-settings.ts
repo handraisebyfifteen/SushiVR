@@ -9,7 +9,7 @@
  *  - Front / back / office names: a name over each tool and vessel at the
  *    counter, in the back row, and around the phone and the food shelf;
  *    always, only on the one a hand is at (or points at), or never.
- *  - Master's steps: what comes next, his pointing and the see-through hands.
+ *  - Master's steps: what comes next, and the see-through hands.
  *  - Master's words: his word on a mistake, and "Good." / "Again.".
  *  - Hint rings: the ring on the place a hand can use next.
  *  - Status: the figures on the work (a pot's heat, the rice, the tamago, the timers).

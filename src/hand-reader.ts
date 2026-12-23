@@ -20,6 +20,13 @@ const SQUEEZE_JOINTS: ReadonlyArray<readonly [string, string]> = [
   ['ring-finger-tip', 'ring-finger-phalanx-proximal'],
   ['pinky-finger-tip', 'pinky-finger-phalanx-proximal'],
 ];
+/** The three fingers that hook into the rice (the thumb stays closed): each one's joints from its knuckle to its tip. */
+const HOOK_JOINTS: ReadonlyArray<readonly [string, string, string, string]> = (['index', 'middle', 'ring'] as const).map(
+  (f) => [`${f}-finger-phalanx-proximal`, `${f}-finger-phalanx-intermediate`, `${f}-finger-phalanx-distal`, `${f}-finger-tip`] as const,
+);
+/** The pinching fingers' line, seen from above, has a heading only when at least this long (m). */
+const PINCH_LINE_MIN = 0.012;
+const RAD_TO_DEG = 180 / Math.PI;
 /** Tip-to-knuckle distance (m) treated as fully open / fully closed. */
 const CURL_OPEN_DISTANCE = 0.075;
 const CURL_CLOSED_DISTANCE = 0.035;
@@ -55,6 +62,9 @@ const GRASP_RING = 24;
 /** The fingers move the grasp point as they close: a pinch is judged where it was this long before. */
 export const PINCH_LOOKBACK_MS = 150;
 
+/** Into -180..180. */
+const wrapDeg = (d: number): number => d - 360 * Math.round(d / 360);
+
 export class HandReader {
   /** The middle of the hand, on the bones: what the judgments measure. */
   readonly palm = new Vector3();
@@ -83,6 +93,20 @@ export class HandReader {
   tracked = false;
   /** 0 = open hand, 1 = closed fist. */
   curl = 0;
+  /**
+   * How far the index, middle and ring fingers are hooked: the bend of each
+   * one's two outer joints added up (degrees; 0 = straight), averaged. The
+   * knuckles do not count, so a flat hand bent at the knuckles reads open.
+   */
+  hookDeg = 0;
+  /**
+   * How far the hand has turned about the vertical since it was first seen
+   * (degrees, a running total; + = anticlockwise from above). Unlike yawDeg
+   * it holds with the fingers pointing down, twisting like a dial.
+   */
+  turnDeg = 0;
+  /** The same total for the line from the thumb to the index finger: a piece turned between the fingers. */
+  pinchTurnDeg = 0;
   fist = false;
   fistStart = false;
   fistEnd = false;
@@ -107,6 +131,11 @@ export class HandReader {
   private readonly fingers = new Vector3();
   private readonly flatFingers = new Vector3();
   private readonly side = new Vector3();
+  private readonly c = new Vector3();
+  private readonly wristQ = new Quaternion();
+  private readonly lastWristQ = new Quaternion();
+  private hasLastWrist = false;
+  private lastPinchLine = Number.NaN;
 
   constructor(
     readonly handedness: Handedness,
@@ -147,7 +176,9 @@ export class HandReader {
         this.fistEnd = this.fist;
         this.pinchEnd = this.pinch;
         this.fist = this.tightFist = this.pinch = false;
-        this.curl = 0;
+        this.curl = this.hookDeg = 0;
+        this.hasLastWrist = false;
+        this.lastPinchLine = Number.NaN;
       }
       return;
     }
@@ -180,6 +211,8 @@ export class HandReader {
 
     this.jointWorld('wrist', joints, grip.matrixWorld, this.wrist);
     this.updatePalmFacing(joints, grip.matrixWorld);
+    this.updateTurn(joints, grip.matrixWorld);
+    this.updateHook(joints, grip.matrixWorld);
     this.jointWorld('middle-finger-phalanx-proximal', joints, grip.matrixWorld, this.a);
     this.a.sub(this.wrist);
     this.a.y = 0;
@@ -211,6 +244,49 @@ export class HandReader {
     this.pinch = select || (wasPinch ? strength > PINCH_OFF : strength > PINCH_ON);
     this.pinchStart = this.pinch && !wasPinch;
     this.pinchEnd = !this.pinch && wasPinch;
+  }
+
+  /** The turning totals: this frame's turn of the wrist, and of the thumb-to-index line, about the vertical. */
+  private updateTurn(joints: Float32Array, gripWorld: Matrix4): void {
+    const index = this.jointIndex.get('wrist');
+    if (index !== undefined) {
+      this.mat.fromArray(joints, index * 16).premultiply(gripWorld);
+      this.wristQ.setFromRotationMatrix(this.mat);
+      if (this.hasLastWrist) {
+        // now × last⁻¹ is the turn since the last frame, in world axes: its twist about Y.
+        const q = this.lastWristQ.invert().premultiply(this.wristQ);
+        this.turnDeg += wrapDeg(2 * Math.atan2(q.y, q.w) * RAD_TO_DEG);
+      }
+      this.lastWristQ.copy(this.wristQ);
+      this.hasLastWrist = true;
+    }
+    // From the last joints, not the tips: those touch in a pinch, and their line would jitter.
+    this.jointWorld('thumb-phalanx-distal', joints, gripWorld, this.a);
+    this.jointWorld('index-finger-phalanx-distal', joints, gripWorld, this.b);
+    this.b.sub(this.a);
+    if (Math.hypot(this.b.x, this.b.z) < PINCH_LINE_MIN) {
+      this.lastPinchLine = Number.NaN;
+      return;
+    }
+    const line = Math.atan2(-this.b.x, -this.b.z) * RAD_TO_DEG;
+    if (!Number.isNaN(this.lastPinchLine)) this.pinchTurnDeg += wrapDeg(line - this.lastPinchLine);
+    this.lastPinchLine = line;
+  }
+
+  private updateHook(joints: Float32Array, gripWorld: Matrix4): void {
+    let sum = 0;
+    for (const [knuckle, middle, outer, tip] of HOOK_JOINTS) {
+      this.jointWorld(knuckle, joints, gripWorld, this.a);
+      this.jointWorld(middle, joints, gripWorld, this.b);
+      this.jointWorld(outer, joints, gripWorld, this.c);
+      this.a.subVectors(this.b, this.a);
+      this.b.subVectors(this.c, this.b);
+      sum += this.a.angleTo(this.b);
+      this.jointWorld(tip, joints, gripWorld, this.a);
+      this.a.sub(this.c);
+      sum += this.b.angleTo(this.a);
+    }
+    this.hookDeg = (sum / HOOK_JOINTS.length) * RAD_TO_DEG;
   }
 
   /**
