@@ -82,6 +82,8 @@ export class HandReader {
   /** Index fingertip: used to dab wasabi. */
   readonly indexTip = new Vector3();
   readonly wrist = new Vector3();
+  /** The way the hand is turned (the wrist joint's rotation, world). */
+  readonly wristQ = new Quaternion();
   /** The grasp point over the last frames (a ring), for pinchPoint. */
   private readonly graspRing = new Float32Array(GRASP_RING * 3);
   private readonly graspTime = new Float64Array(GRASP_RING);
@@ -116,6 +118,8 @@ export class HandReader {
    * rice does not block them.
    */
   tightFist = false;
+  /** How nearly the thumb and index tips touch: 0 = apart, 1 = touching. */
+  pinchStrength = 0;
   pinch = false;
   pinchStart = false;
   pinchEnd = false;
@@ -132,7 +136,6 @@ export class HandReader {
   private readonly flatFingers = new Vector3();
   private readonly side = new Vector3();
   private readonly c = new Vector3();
-  private readonly wristQ = new Quaternion();
   private readonly lastWristQ = new Quaternion();
   private hasLastWrist = false;
   private lastPinchLine = Number.NaN;
@@ -176,7 +179,7 @@ export class HandReader {
         this.fistEnd = this.fist;
         this.pinchEnd = this.pinch;
         this.fist = this.tightFist = this.pinch = false;
-        this.curl = this.hookDeg = 0;
+        this.curl = this.hookDeg = this.pinchStrength = 0;
         this.hasLastWrist = false;
         this.lastPinchLine = Number.NaN;
       }
@@ -238,7 +241,7 @@ export class HandReader {
     this.fistStart = this.fist && !wasFist;
     this.fistEnd = !this.fist && wasFist;
 
-    const strength = adapter.getPinchStrength();
+    const strength = (this.pinchStrength = adapter.getPinchStrength());
     const select = this.xr.getSelectState(this.handedness).active;
     const wasPinch = this.pinch;
     this.pinch = select || (wasPinch ? strength > PINCH_OFF : strength > PINCH_ON);

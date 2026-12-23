@@ -56,10 +56,10 @@ const STEP_WORDS: Record<StepKey, string> = {
   wasabi: 'Dab the wasabi',
   join: 'Hands together',
   touch1: 'Press on the beat',
-  flip: 'Push and roll',
-  touch2: 'Pinch on the beat',
+  flip: 'Roll it over',
+  touch2: 'Press on the beat',
   rotate: 'Turn it clockwise',
-  touch3: 'Pinch on the beat',
+  touch3: 'Press on the beat',
   place: 'Geta: on the diagonal',
   serve: 'Hold a fist',
   shapeShari: 'Squeeze the rice',
@@ -1983,9 +1983,10 @@ export class MasterSystem extends createSystem({
       }
       case 'flip': {
         const k = this.phase(1.4);
+        // The covering hand, still on the piece, turns a little: the piece rolls with it.
         this.netaHold(a);
-        b.copy(a).add(off.set(0, 0, -0.06));
-        neta.pose(this.go(k, a, b), yaw, smooth(k) * 0.5, 0);
+        neta.pose(a, yaw, 0.2, 0);
+        rice.pose(b.copy(a).add(off.set(0.05 * hs, 0.05, 0)), yaw + 0.6 * hs * smooth(k), 0.45, 0);
         return true;
       }
       case 'touch2':

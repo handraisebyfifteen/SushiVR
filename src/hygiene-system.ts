@@ -1,5 +1,6 @@
 import { Color, createSystem, type Entity, Mesh, MeshBasicMaterial, RingGeometry, Vector3 } from '@iwsdk/core';
 import { coach } from './coach.js';
+import { knifeApi } from './cutting-system.js';
 import { COLOR_DONE, COLOR_WARN, feedback } from './feedback.js';
 import { progress } from './game-state.js';
 import { chef, prep, prepCleaned, type Side, tap } from './game-state.js';
@@ -272,7 +273,14 @@ export class HygieneSystem extends createSystem({}) {
       for (let i = 0; i < 2; i++) {
         const hand = hands.all[i];
         if (!hand.tracked || chef.hands[i].holding !== Held.None) continue;
-        if (hand.pinchStart && overStation(hand.grasp, StationKind.WetCloth)) {
+        if (!hand.pinchStart) continue;
+        // Closing the fingers moves the pinch by some centimetres: where it was aimed or where it closed, either counts.
+        const aim = hand.pinchPoint(this.tmp);
+        if (overStation(aim, StationKind.WetCloth) || overStation(hand.grasp, StationKind.WetCloth)) {
+          // The knife's handle lies beside the cloth: the nearer of the two is meant.
+          const toCloth = Math.min(Math.hypot(aim.x - info.pos.x, aim.z - info.pos.z), Math.hypot(hand.grasp.x - info.pos.x, hand.grasp.z - info.pos.z));
+          const toKnife = Math.min(knifeApi.handleDistance(aim), knifeApi.handleDistance(hand.grasp));
+          if (i === chef.riceSide && toKnife < toCloth) continue;
           this.clothSide = i as Side;
           chef.hands[i].holding = Held.Cloth;
           coach.done('takeCloth');

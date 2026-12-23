@@ -15,6 +15,8 @@ const OPEN_ANGLE = 0.5;
 const SWING_SECONDS = 0.15;
 /** Washing this long at a shut tap brings the master's word, once till the tap is opened. */
 const DRY_SECONDS = 1.2;
+/** A hand turns the lever once per closing: it must read open for this long before it works the lever again. */
+const REOPEN_SECONDS = 0.15;
 
 /**
  * The sink's faucet: one lever over the spout, on the end of the long arm.
@@ -30,6 +32,8 @@ export class TapSystem extends createSystem({}) {
   private dry = 0;
   private told = false;
   private wasBack = false;
+  /** Seconds each hand has read open (neither pinch nor fist). */
+  private readonly openTime = [REOPEN_SECONDS, REOPEN_SECONDS];
   private readonly aim = new Vector3();
 
   init(): void {
@@ -47,7 +51,7 @@ export class TapSystem extends createSystem({}) {
       if (!this.lever || !this.grip) return;
     }
     this.grip.getWorldPosition(tap.leverAt);
-    for (let side = 0; side < 2; side++) if (this.worked(side)) this.turn();
+    for (let side = 0; side < 2; side++) if (this.worked(side, delta)) this.turn();
 
     const target = tap.on ? 1 : 0;
     const step = delta / SWING_SECONDS;
@@ -79,9 +83,12 @@ export class TapSystem extends createSystem({}) {
     this.wasBack = chef.facingBack;
   }
 
-  /** An empty hand closing on the lever. */
-  private worked(side: number): boolean {
+  /** An empty hand closing on the lever. A closing fist reads as a pinch first, then as a fist: that is one closing, not two. */
+  private worked(side: number, delta: number): boolean {
     const hand = hands.all[side];
+    const wasOpen = this.openTime[side] >= REOPEN_SECONDS;
+    this.openTime[side] = hand?.tracked && (hand.pinch || hand.fist) ? 0 : this.openTime[side] + delta;
+    if (!wasOpen) return false;
     if (!hand?.tracked || chef.hands[side].holding !== Held.None) return false;
     if (!hand.pinchStart && !hand.fistStart) return false;
     hand.pinchPoint(this.aim);

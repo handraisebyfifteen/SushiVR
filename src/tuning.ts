@@ -294,6 +294,24 @@ export const FLIP_PUSH_DISTANCE = 0.04;
 export const FLIP_CURL_DELTA = 0.2;
 export const FLIP_WINDOW_SECONDS = 0.5;
 /**
+ * Once the rice is on the neta, the covering hand (the rice hand) is what is
+ * judged: it hides the neta hand from the headset (the owner, 2026-12-24).
+ * This close to the piece it covers it. A touch is that hand closing, by this
+ * much more than at its loosest since the last step and at least this far, in
+ * whatever way (fist or pinch). Provisional: to be set on the Quest.
+ */
+export const COVER_DISTANCE = 0.13;
+export const PRESS_RISE = 0.3;
+export const PRESS_MIN = 0.45;
+/**
+ * Flip by the covering hand: having pressed, it changes its angle by this much
+ * (degrees, any way), and the piece rolls along with it from FLIP_START_DEG on.
+ * Kept rough on purpose (the owner, 2026-12-24): the fingertips do the rolling
+ * and the wrist hardly moves. Provisional.
+ */
+export const FLIP_ROLL_DEG = 20;
+export const FLIP_START_DEG = 6;
+/**
  * Taking rice (the owner, 2026-12-23): the index, middle and ring fingers hook
  * in the tub. Judged by how much more they bend (degrees, both outer joints)
  * than at their straightest since the hand went in, as the back of the hand

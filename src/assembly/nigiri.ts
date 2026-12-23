@@ -1,4 +1,4 @@
-import { type BufferGeometry, type Material, Mesh, MeshStandardMaterial, Vector3 } from '@iwsdk/core';
+import { type BufferGeometry, type Material, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from '@iwsdk/core';
 import { coach } from '../coach.js';
 import { feedback } from '../feedback.js';
 import { chef, service } from '../game-state.js';
@@ -14,12 +14,17 @@ import { Drape, SHARI_FINISHED, TOPPING_STIFFNESS } from '../scene-assets/lib/ni
 import { Held, NigiriStage, Piece, StationKind } from '../sushi-components.js';
 import {
   BOARD_DIRT_PER_NIGIRI,
+  COVER_DISTANCE,
   DIAGONAL_DEG,
   FLIP_CURL_DELTA,
   FLIP_PUSH_DISTANCE,
+  FLIP_ROLL_DEG,
+  FLIP_START_DEG,
   FLIP_WINDOW_SECONDS,
   JOIN_DISTANCE,
   ORIENTATION_TOLERANCE_DEG,
+  PRESS_MIN,
+  PRESS_RISE,
   ROTATE_DEG,
   ROTATE_GRACE_SECONDS,
   TOUCH_DISTANCE,
@@ -49,6 +54,8 @@ const DRAPE_RATE = 5;
 const SINK = 0.0008;
 /** Flip detection keeps this many recent neta-hand samples (enough for FLIP_WINDOW_SECONDS at 120 fps). */
 const FLIP_SAMPLES = 72;
+/** The piece rolls after the hand at most this fast (whole rolls per second). */
+const ROLL_RATE = 6;
 
 /**
  * The nigiri, from the slice to the finished piece (rice hand = right, neta
@@ -56,10 +63,11 @@ const FLIP_SAMPLES = 72;
  *  1 the neta hand pinches the slice on the board (a ready-cut piece comes
  *    straight onto the fingers)       2-4 the rice (PieceSystem)
  *  5 index finger: wasabi dish, then the neta   6 palms together: rice on neta
- *  7 touch 1: fist (judged)           8 push the neta hand forward while the
- *    fingers curl: the piece rolls over, neta on top
- *  9 touch 2: pinch (judged)          10 pinch and turn it clockwise:
- *    the piece spins half a turn      11 touch 3: pinch (judged) - done.
+ *  From here the covering hand (the rice hand) is what is judged:
+ *  7 touch 1: it closes on the piece (judged)   8 it rolls over with the
+ *    piece, or the neta hand pushes forward while its fingers curl: neta on top
+ *  9 touch 2: it closes (judged)      10 closed on the piece, it turns
+ *    clockwise: half a turn           11 touch 3: it closes (judged) - done.
  */
 export class NigiriAssembly implements Assembly {
   readonly kind = 'nigiri' as const;
@@ -80,6 +88,18 @@ export class NigiriAssembly implements Assembly {
   private lastLine = 0;
   private turnLost = 0;
   private time = 0;
+  /** The covering hand's loosest since it came onto the piece in this step, and how it was turned then. */
+  private covering = false;
+  private looseCurl = 0;
+  private loosePinch = 0;
+  private readonly coverQ = new Quaternion();
+  /** The roll-over: how far the covering hand has taken it, how far it is shown (0..1), and which way (about the shari's length). */
+  private rollTo = 0;
+  private rollShown = 0;
+  private rollSign = 1;
+  private netaYaw = 0;
+  private readonly axis = new Vector3();
+  private readonly turned = new Quaternion();
   /** The neta's own bendable copy of the slice, how far it may bend, and the shari's yaw to lie along it. */
   private drape: Drape | null = null;
   private stiffness = 1;
@@ -147,6 +167,7 @@ export class NigiriAssembly implements Assembly {
     old?.dispose();
     this.stiffness = TOPPING_STIFFNESS[NETA[neta].look.shape] ?? 1;
     const yaw = look.blockAxes ? -Math.PI / 2 : 0;
+    this.netaYaw = yaw;
     this.neta.rotation.set(0, yaw, 0);
     this.neta.scale.set(1, 1, look.blockAxes && !skinRight ? -1 : 1);
     // The shari lies along the neta's length (its own length is along X).
@@ -175,6 +196,9 @@ export class NigiriAssembly implements Assembly {
         this.drape.bend(at < want ? Math.min(want, at + step) : Math.max(want, at - step));
       }
     }
+    const rollTo = core.stage === NigiriStage.Touched1 ? this.rollTo : core.stage === NigiriStage.Flipped ? 1 : 0;
+    const roll = ROLL_RATE * delta;
+    this.rollShown = this.rollShown < rollTo ? Math.min(rollTo, this.rollShown + roll) : Math.max(rollTo, this.rollShown - roll);
     const riceHand = hands.all[chef.riceSide];
     const netaHand = hands.all[chef.netaSide];
     switch (core.stage) {
@@ -188,19 +212,19 @@ export class NigiriAssembly implements Assembly {
         this.updateJoin(riceHand, netaHand);
         break;
       case NigiriStage.Joined:
-        this.updateTouchFist(riceHand, netaHand);
+        this.updateTouch(riceHand, 1, NigiriStage.Touched1);
         break;
       case NigiriStage.Touched1:
-        this.updateFlip(netaHand);
+        this.updateFlip(riceHand, netaHand);
         break;
       case NigiriStage.Flipped:
-        this.updateTouchPinch(riceHand, 2, NigiriStage.Touched2);
+        this.updateTouch(riceHand, 2, NigiriStage.Touched2);
         break;
       case NigiriStage.Touched2:
         this.updateRotate(riceHand, delta);
         break;
       case NigiriStage.Rotated:
-        this.updateTouchPinch(riceHand, 3, NigiriStage.Done);
+        this.updateTouch(riceHand, 3, NigiriStage.Done);
         break;
     }
   }
@@ -226,6 +250,7 @@ export class NigiriAssembly implements Assembly {
     core.wasabiBlob.visible = false;
     core.boardWasDirty = chef.boardDirt >= 1;
     chef.boardDirt = Math.min(1, chef.boardDirt + BOARD_DIRT_PER_NIGIRI);
+    this.covering = false;
     core.startMetronome(60);
     core.setStage(NigiriStage.Joined);
     useShari('nigiri');
@@ -233,33 +258,74 @@ export class NigiriAssembly implements Assembly {
     console.log('[Nigiri] rice on the neta');
   }
 
-  private updateTouchFist(riceHand: HandReader, netaHand: HandReader): void {
-    if (!riceHand.tracked || !riceHand.fistStart) return;
-    if (netaHand.tracked && riceHand.palm.distanceTo(netaHand.palm) > JOIN_DISTANCE + 0.06) return;
-    this.touch(1, NigiriStage.Touched1);
+  /** The covering hand is at the piece: its palm or its fingertips. */
+  private near(hand: HandReader): boolean {
+    const at = this.core.focus;
+    return Math.min(hand.palm.distanceTo(at), hand.grasp.distanceTo(at)) <= COVER_DISTANCE;
   }
 
-  private updateTouchPinch(riceHand: HandReader, n: 2 | 3, next: string): void {
-    if (!riceHand.tracked || !riceHand.pinchStart) return;
-    const d = riceHand.grasp.distanceTo(this.core.focus);
-    if (d > TOUCH_DISTANCE) {
-      console.log(`[Nigiri] touch ${n}: pinch ${(d * 100).toFixed(0)} cm from the piece`);
-      return;
+  /** True while the covering hand is at the piece; keeps its loosest since it came, or since the last step. */
+  private cover(hand: HandReader): boolean {
+    if (!hand.tracked || !this.near(hand)) {
+      this.covering = false;
+      return false;
     }
-    this.touch(n, next);
+    if (!this.covering) {
+      this.covering = true;
+      this.looseCurl = hand.curl;
+      this.loosePinch = hand.pinchStrength;
+      this.coverQ.copy(hand.wristQ);
+    }
+    this.looseCurl = Math.min(this.looseCurl, hand.curl);
+    this.loosePinch = Math.min(this.loosePinch, hand.pinchStrength);
+    return true;
+  }
+
+  /** A touch: the covering hand closes on the piece, as a fist or a pinch, from wherever it had loosened to. */
+  private updateTouch(hand: HandReader, n: 1 | 2 | 3, next: string): void {
+    if (!this.cover(hand)) return;
+    const curled = hand.curl >= PRESS_MIN && hand.curl - this.looseCurl >= PRESS_RISE;
+    const pinched = hand.pinchStrength >= PRESS_MIN && hand.pinchStrength - this.loosePinch >= PRESS_RISE;
+    if (curled || pinched || hand.fistStart || hand.pinchStart) this.touch(n, next);
   }
 
   private touch(n: 1 | 2 | 3, next: string): void {
     const judge = this.core.judge(n);
     this.core.judges[n] = judge;
     this.core.entity.setValue(Piece, n === 1 ? 'judge1' : n === 2 ? 'judge2' : 'judge3', judge);
+    this.covering = false;
     this.core.setStage(next);
     coach.done(n === 1 ? 'touch1' : n === 2 ? 'touch2' : 'touch3');
     console.log(`[Nigiri] touch ${n}: ${judge}`);
   }
 
-  /** Roll over: within FLIP_WINDOW_SECONDS the neta palm moves forward (-Z) while the fingers curl more. */
-  private updateFlip(netaHand: HandReader): void {
+  private flipped(how: string): void {
+    this.flipCount = 0;
+    this.covering = false;
+    this.core.setStage(NigiriStage.Flipped);
+    coach.done('flip');
+    console.log(`[Nigiri] rolled over: neta on top (${how})`);
+  }
+
+  /**
+   * Roll over: the covering hand, lying on the piece, changes its angle by
+   * FLIP_ROLL_DEG, the piece rolling along;
+   * or within FLIP_WINDOW_SECONDS the neta palm moves forward (-Z) while the
+   * fingers curl more.
+   */
+  private updateFlip(riceHand: HandReader, netaHand: HandReader): void {
+    this.rollTo = 0;
+    if (this.cover(riceHand)) {
+      const q = this.turned.copy(this.coverQ).invert().premultiply(riceHand.wristQ);
+      const deg = (2 * Math.acos(Math.min(1, Math.abs(q.w))) * 180) / Math.PI;
+      if (deg >= FLIP_ROLL_DEG) return this.flipped('covering hand');
+      this.rollTo = Math.max(0, (deg - FLIP_START_DEG) / (FLIP_ROLL_DEG - FLIP_START_DEG));
+      if (this.rollShown === 0) {
+        // The way the hand turns about the piece's length is the way it rolls.
+        this.axis.set(Math.cos(this.shariYaw), 0, -Math.sin(this.shariYaw)).applyQuaternion(this.core.piece.quaternion);
+        this.rollSign = (q.x * this.axis.x + q.y * this.axis.y + q.z * this.axis.z) * q.w < 0 ? -1 : 1;
+      }
+    }
     if (!netaHand.tracked) return;
     this.flipHead = (this.flipHead + 1) % FLIP_SAMPLES;
     this.flipT[this.flipHead] = this.time;
@@ -278,29 +344,27 @@ export class NigiriAssembly implements Assembly {
     const pushed = maxZ - netaHand.palm.z >= FLIP_PUSH_DISTANCE;
     const curled = netaHand.curl - minCurl >= FLIP_CURL_DELTA && !netaHand.tightFist;
     if (pushed && curled) {
-      this.flipCount = 0;
-      this.core.setStage(NigiriStage.Flipped);
-      coach.done('flip');
-      console.log('[Nigiri] rolled over: neta on top');
+      this.flipped('neta hand');
     }
   }
 
   /**
-   * Half turn: pinch the piece and turn it outward by ROTATE_DEG (clockwise;
+   * Half turn: the covering hand, closed on the piece (pinch or fist), turns it outward by ROTATE_DEG (clockwise;
    * a left-handed chef's anticlockwise), with the hand or between the
    * fingers, whichever turned further. The piece turns along as it is
    * counted. Turning back a little and going on again is fine.
    */
   private updateRotate(riceHand: HandReader, delta: number): void {
     const core = this.core;
-    const on = riceHand.tracked && riceHand.pinch && riceHand.grasp.distanceTo(core.focus) <= TOUCH_DISTANCE * 1.5;
+    const on = riceHand.tracked && (riceHand.pinch || riceHand.fist) && this.near(riceHand);
     const hand = riceHand.turnDeg;
     const line = riceHand.pinchTurnDeg;
     if (on) {
       const out = handedness.left ? 1 : -1;
       if (this.turning) {
         this.handTurn = Math.max(0, this.handTurn + (hand - this.lastHand) * out);
-        this.lineTurn = Math.max(0, this.lineTurn + (line - this.lastLine) * out);
+        // Only a pinch has a steady line between the fingers.
+        if (riceHand.pinch) this.lineTurn = Math.max(0, this.lineTurn + (line - this.lastLine) * out);
       }
       this.turning = true;
       this.turnLost = 0;
@@ -309,6 +373,7 @@ export class NigiriAssembly implements Assembly {
       if (k >= 1) {
         console.log(`[Nigiri] turned half round (hand ${this.handTurn.toFixed(0)}, fingers ${this.lineTurn.toFixed(0)} deg)`);
         this.resetTurn();
+        this.covering = false;
         core.setStage(NigiriStage.Rotated);
         coach.done('rotate');
       }
@@ -342,8 +407,9 @@ export class NigiriAssembly implements Assembly {
     const top = (this.drape ? this.drape.maxY : 0.006) - minY;
     const rice = this.core.rice;
     const h = this.core.shari.height;
+    this.neta.rotation.set(0, this.netaYaw, 0);
     if (joined) {
-      if (flipped) {
+      if (flipped && !(stage === NigiriStage.Flipped && this.rollShown < 1)) {
         // On its flat bottom, the neta over it, the wasabi between.
         rice.rotation.set(0, this.shariYaw, 0);
         rice.position.set(0, 0, 0);
@@ -355,12 +421,27 @@ export class NigiriAssembly implements Assembly {
         rice.rotation.set(Math.PI, this.shariYaw, 0);
         rice.position.set(0, top + h - SINK, 0);
         this.core.wasabiBlob.position.set(0, top + 0.002, 0);
+        if (this.rollShown > 0) {
+          // On its way over: all of it turned about the shari's length, through the piece's middle.
+          const mid = (top + h) / 2;
+          this.turned.setFromAxisAngle(this.axis.set(Math.cos(this.shariYaw), 0, -Math.sin(this.shariYaw)), Math.PI * this.rollShown * this.rollSign);
+          this.rollPart(this.neta, mid);
+          this.rollPart(rice, mid);
+          this.rollPart(this.core.wasabiBlob, mid);
+        }
       }
     } else {
       this.neta.position.set(0, -minY, 0);
       if (this.core.wasabi === 'neta') this.core.wasabiBlob.position.set(0, top + 0.003, 0);
     }
     return joined;
+  }
+
+  private rollPart(part: Mesh, mid: number): void {
+    part.position.y -= mid;
+    part.position.applyQuaternion(this.turned);
+    part.position.y += mid;
+    part.quaternion.premultiply(this.turned);
   }
 
   wasabiTarget(out: Vector3): boolean {
@@ -414,6 +495,7 @@ export class NigiriAssembly implements Assembly {
     this.drape?.bend(0);
     this.shariYaw = 0;
     this.flipCount = 0;
+    this.rollTo = this.rollShown = 0;
     this.resetTurn();
   }
 

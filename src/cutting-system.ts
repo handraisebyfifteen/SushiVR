@@ -36,6 +36,8 @@ export const knifeApi = {
   blade: new Vector3(),
   /** The cut now wants the blade laid flat (a shave: skin, backbone); otherwise it stands on its edge. */
   flat: false,
+  /** How far a point (world) is from the handle of the knife lying in its place (Infinity while it is held). */
+  handleDistance: (_point: Vector3): number => Infinity,
 };
 
 /**
@@ -85,6 +87,8 @@ export class CuttingSystem extends createSystem({
   private readonly flat = new Quaternion();
 
   init(): void {
+    knifeApi.handleDistance = (point) =>
+      this.knife && !this.knifeHeld ? this.toHandle(this.tmp.copy(point), this.knife.object3D!) : Infinity;
     this.guide = new Mesh(
       new BoxGeometry(0.006, 0.003, 0.08),
       new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9 }),
@@ -397,9 +401,14 @@ export class CuttingSystem extends createSystem({
 
   /** True when a point (world; changed here) is within HANDLE_PICK of the knife's handle. */
   private nearHandle(point: Vector3, knifeObject: Object3D): boolean {
+    return this.toHandle(point, knifeObject) < HANDLE_PICK;
+  }
+
+  /** From a point (world; changed here) to the nearest part of the knife's handle. */
+  private toHandle(point: Vector3, knifeObject: Object3D): number {
     knifeObject.worldToLocal(point);
     const x = Math.max(HANDLE_TO, Math.min(HANDLE_FROM, point.x));
-    return Math.hypot(point.x - x, point.y, point.z) < HANDLE_PICK;
+    return Math.hypot(point.x - x, point.y, point.z);
   }
 
   /** True when the blade segment (palm to tip) passes within `radius` of the station, at blade height. */
