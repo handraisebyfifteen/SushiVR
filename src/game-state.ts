@@ -128,6 +128,8 @@ export const progress = {
   /** The saku on the board is not the ordered fish. */
   sakuWrong: false,
   knifeHeld: false,
+  /** The middle of the board knife's handle where it is kept now: in the rack at the waist or beside the board (world). */
+  knifeGripAt: new Vector3(),
   clothHeld: false,
   /** The kind of piece in progress, null until its first ingredient (a slice, a nori strip...). */
   kind: null as PieceKind | null,

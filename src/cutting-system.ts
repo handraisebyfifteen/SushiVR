@@ -2,14 +2,17 @@ import { BoxGeometry, createSystem, type Entity, Euler, Mesh, MeshBasicMaterial,
 import { coach } from './coach.js';
 import { COLOR_DONE, COLOR_WARN, feedback, glowObject } from './feedback.js';
 import { chef, edgeCatches, knifeTurn, orderKind, orderTakes, prep, progress, service, type Side, wearKnife } from './game-state.js';
-import { homePose, type Pose, sideSign, sideX } from './handedness.js';
+import { handedness, homePose, type Pose, sideSign, sideX } from './handedness.js';
 import type { HandReader } from './hand-reader.js';
 import { hands, RubTracker } from './hands.js';
+import { hangRack, RackDrop, rackPose, YANAGIBA_SLOT } from './knife-rack.js';
 import { KnifeGrip, KnifeHold, type KnifeLine, newKnifeLine, YANAGIBA } from './knife-hold.js';
+import { KNIFE_RACK_BAR, WORK_COUNTER_TOP } from './layout.js';
 import { NETA, type NetaId } from './menu.js';
 import { caseApi } from './neta-case-system.js';
 import { pieceApi } from './piece-system.js';
 import { prawnApi } from './prawn-system.js';
+import { createKnifeRack } from './scene-assets/counter.scene-asset.js';
 import { blockLength, CUT_LEAN_DEG, cutBack, cutSlant } from './scene-assets/lib/neta-look.js';
 import { type Kind, overStation, stations } from './station-system.js';
 import { Steady } from './steady.js';
@@ -45,6 +48,8 @@ const HANDLE_PICK = 0.08;
 /** The knife, for the roll and the prep: whether the rice hand holds it and where its blade is (world). */
 export const knifeApi = {
   held: false,
+  /** Being drawn from its rack or put into it: it cuts nothing. */
+  atRack: false,
   /** A point of the blade as the hand's heading alone has it, level: what the roll and the stone are judged by. */
   blade: new Vector3(),
   /** The knife as it lies in the fist and is seen. */
@@ -85,6 +90,13 @@ export class CuttingSystem extends createSystem({
   private readonly knifeRest: Pose = { position: new Vector3(), quaternion: new Quaternion(), scale: new Vector3() };
   private readonly sakuRest: Pose = { position: new Vector3(), quaternion: new Quaternion(), scale: new Vector3() };
   private knifeHeld = false;
+  /** The rack at the waist, and whether the knife is in it (src/knife-rack.ts) or lies beside the board. */
+  private rack!: Object3D;
+  private inRack = true;
+  private readonly rackDrop = new RackDrop(YANAGIBA_SLOT);
+  private handsVersion = -1;
+  /** The work was on last frame: the knife starts in the rack, and goes home to it at the end. */
+  private working = false;
   private guide!: Mesh<BoxGeometry, MeshBasicMaterial>;
   /** The cut line (world): through the middle of the saku's width, toward the chef; to its side, away from the tip's; the tip's heading (degrees). */
   private readonly lineAt = new Vector3();
@@ -125,6 +137,9 @@ export class CuttingSystem extends createSystem({
     this.guide.name = 'CutGuide';
     this.guide.visible = false;
     this.world.createTransformEntity(this.guide);
+    this.rack = createKnifeRack(WORK_COUNTER_TOP - KNIFE_RACK_BAR[1]);
+    this.world.createTransformEntity(this.rack);
+    hangRack(this.rack, 'bar');
     this.queries.items.subscribe('qualify', (entity) => {
       const object = entity.object3D;
       if (object) this.homes.set(entity, { position: object.position.clone(), quaternion: object.quaternion.clone() });
@@ -149,6 +164,7 @@ export class CuttingSystem extends createSystem({
   /** Share where the saku and knife are, for the master. */
   private publish(): void {
     progress.knifeHeld = this.knifeHeld;
+    if (this.knife && !this.knifeHeld) this.knife.object3D!.localToWorld(progress.knifeGripAt.set((HANDLE_FROM + HANDLE_TO) / 2, 0.014, 0));
     progress.sakuOnBoard = this.onBoard !== null;
     progress.sakuWrong = this.onBoard !== null && !orderTakes(caseApi.neta(this.onBoard));
     if (this.onBoard) {
@@ -335,7 +351,10 @@ export class CuttingSystem extends createSystem({
 
     if (!this.knifeHeld) {
       this.guide.visible = false;
-      const gripped = hand.fistStart && overStation(hand.palm, StationKind.Knife);
+      this.updateRack(knifeObject);
+      // In the rack the handle stands up: the fist closes on it, not over it.
+      const gripped =
+        hand.fistStart && (this.inRack ? this.nearHandle(this.tmp.copy(hand.palm), knifeObject) : overStation(hand.palm, StationKind.Knife));
       // Closing the fingers moves the pinch by some centimetres: where it was aimed or where it closed, either counts.
       const pinched =
         hand.pinchStart &&
@@ -354,6 +373,8 @@ export class CuttingSystem extends createSystem({
         this.leaveLine();
         this.steadyKnife.reset();
         knifeApi.hold.reset();
+        this.rackDrop.reset();
+        knifeApi.atRack = true;
         coach.done('holdKnife');
         console.log(`[Cutting] knife in hand (${gripped ? 'fist' : pinched ? 'pinch' : 'hook'})`);
       }
@@ -363,6 +384,8 @@ export class CuttingSystem extends createSystem({
     // Held: seen, the handle runs through the fist and turns with the wrist (src/knife-hold.ts); the slice is judged by the hand's heading alone.
     knifeApi.hold.read(hand, side, delta);
     if (hand.tracked) {
+      this.rackDrop.follow(hand.palm, delta);
+      knifeApi.atRack = this.rackDrop.busy;
       this.handQ.setFromEuler(this.euler.set(Math.PI / 2, (this.knifeYaw(hand) * Math.PI) / 180 + Math.PI / 2, 0, 'YXZ'));
       this.steadyKnife.update(hand.palm, this.handQ, delta);
     }
@@ -383,12 +406,9 @@ export class CuttingSystem extends createSystem({
     this.poseKnife(knifeObject, delta);
 
     if (!this.grip.holds(hand, this.onLine || knifeApi.hold.settled > 0 ? KNIFE_CUT_OPEN_SECONDS : KNIFE_OPEN_SECONDS, delta)) {
-      // Put down: back to its place beside the board.
-      if (homePose(knifeObject, this.knifeRest)) {
-        knifeObject.position.copy(this.knifeRest.position);
-        knifeObject.quaternion.copy(this.knifeRest.quaternion);
-        knifeObject.scale.copy(this.knifeRest.scale);
-      }
+      // Put down: into the rack at the waist, or else in its place beside the board.
+      this.inRack = this.rackDrop.here;
+      this.layKnife(knifeObject);
       this.knifeHeld = false;
       state.holding = Held.None;
       this.guide.visible = false;
@@ -402,6 +422,27 @@ export class CuttingSystem extends createSystem({
         coach.done('putKnife');
       }
     }
+  }
+
+  /** The knife where it is kept now: in the rack, or beside the board. */
+  private layKnife(knife: Object3D): void {
+    if (this.inRack) rackPose(YANAGIBA_SLOT, this.knifeRest);
+    else if (!homePose(knife, this.knifeRest)) return;
+    knife.position.copy(this.knifeRest.position);
+    knife.quaternion.copy(this.knifeRest.quaternion);
+    knife.scale.copy(this.knifeRest.scale);
+  }
+
+  /** The knife starts the work in the rack and goes home to it when the work ends; a change of hands moves both across. */
+  private updateRack(knife: Object3D): void {
+    const working = chef.open || prep.active;
+    const turned = this.handsVersion !== handedness.version;
+    if (working === this.working && !turned) return;
+    this.working = working;
+    this.handsVersion = handedness.version;
+    hangRack(this.rack, 'bar');
+    this.inRack = true;
+    this.layKnife(knife);
   }
 
   /**
@@ -428,6 +469,7 @@ export class CuttingSystem extends createSystem({
       other.palm.y < this.sakuPos.y + 0.16;
     this.restAge = resting ? 0 : this.restAge + delta;
     if (!hand.tracked) return;
+    if (knifeApi.atRack) return this.leaveLine();
 
     // Where the hand is along the line, how far it is drawn toward the chef, and how far the blade's middle is off the line.
     const palm = this.steadyKnife.position;

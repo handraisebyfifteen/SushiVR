@@ -9,6 +9,7 @@ import {
   MeshStandardMaterial,
   SphereGeometry,
   TorusGeometry,
+  Vector3,
 } from '@iwsdk/core';
 import {
   BAR_LENGTH,
@@ -22,6 +23,10 @@ import {
   KNIFE_HOLDER_WALL,
   KNIFE_HOLDER_WIDTH,
   KNIFE_PITCH_DEG,
+  KNIFE_RACK_DEPTH,
+  KNIFE_RACK_HEIGHT,
+  KNIFE_RACK_SLOT_X,
+  KNIFE_RACK_WIDTH,
   KNIFE_REST,
   MANAITA_DEPTH,
   MANAITA_THICKNESS,
@@ -41,6 +46,7 @@ import {
 import { mergeBoxes, mergeGeometries } from './lib/batch.js';
 
 import { seg, seg2 } from './lib/detail.js';
+import { createDeba } from './lib/fillet-look.js';
 /**
  * Sushi bar front: the chef's counter and everything on it, built from
  * primitives only (no external models). All sizes are meters. Each factory
@@ -395,6 +401,58 @@ export function createKnifeHolderPreview(): Group {
   // Blade (local +X) into the box (-Z), edge outward (+X), pitched down: Euler XYZ (-pitch, 90°, 0), as the scene node has it.
   knife.rotation.set((-KNIFE_PITCH_DEG * Math.PI) / 180, Math.PI / 2, 0);
   root.add(createKnifeHolder(), knife);
+  return root;
+}
+
+/**
+ * The knife rack (包丁差し): a flat hinoki case on two steel straps hooked
+ * over the edge of the counter or table it hangs on, `up` above its open
+ * top. Two slots, the blades hidden inside. Origin: the middle of its open
+ * top, on its back face; the chef is on +Z.
+ */
+export function createKnifeRack(up: number): Group {
+  const root = new Group();
+  root.name = 'KnifeRack';
+  const W = KNIFE_RACK_WIDTH;
+  const H = KNIFE_RACK_HEIGHT;
+  const D = KNIFE_RACK_DEPTH;
+  const t = 0.008;
+  const put = (mesh: Mesh, x: number, y: number, z: number) => {
+    mesh.position.set(x, y, z);
+    root.add(mesh);
+  };
+  put(box(W, H, t, paleWood, 'Back'), 0, -H / 2, t / 2);
+  put(box(W, H, t, paleWood, 'Front'), 0, -H / 2, D - t / 2);
+  for (const s of [-1, 1]) put(box(t, H, D - 2 * t, paleWood, s < 0 ? 'SideLeft' : 'SideRight'), (s * (W - t)) / 2, -H / 2, D / 2);
+  put(box(t, H - t, D - 2 * t, paleWood, 'Partition'), 0, -(H - t) / 2, D / 2);
+  put(box(W - 2 * t, t, D - 2 * t, paleWood, 'Floor'), 0, -H + t / 2, D / 2);
+  // Darker rails across the front, top and bottom.
+  put(box(W + 0.004, 0.018, 0.004, lightWood, 'RailTop'), 0, -0.02, D + 0.002);
+  put(box(W + 0.004, 0.018, 0.004, lightWood, 'RailBottom'), 0, -H + 0.02, D + 0.002);
+  // The straps: up the edge's face from behind the case, and over the top.
+  const strap = 0.0025;
+  for (const s of [-1, 1]) {
+    const x = s * (W / 2 - 0.012);
+    put(box(0.016, up + 0.05 + strap, strap, steel, s < 0 ? 'StrapLeft' : 'StrapRight'), x, (up - 0.05 + strap) / 2, strap / 2 + 0.0005);
+    put(box(0.016, strap, 0.03, steel, s < 0 ? 'HookLeft' : 'HookRight'), x, up + strap / 2 + 0.0005, -0.013);
+  }
+  return root;
+}
+
+/** A knife lying flat (blade +X, its flat up +Y) stood in a slot: blade down, flat toward the chef. */
+const IN_RACK = new Matrix4().makeBasis(new Vector3(0, -1, 0), new Vector3(0, 0, 1), new Vector3(-1, 0, 0));
+
+/** The rack with both knives in it, for the isolated preview (src/assets.ts knife-rack-preview). */
+export function createKnifeRackPreview(): Group {
+  const root = new Group();
+  root.name = 'KnifeRackPreview';
+  const knife = createKnife();
+  knife.quaternion.setFromRotationMatrix(IN_RACK);
+  knife.position.set(-KNIFE_RACK_SLOT_X, -0.054, KNIFE_RACK_DEPTH / 2 - 0.014);
+  const deba = createDeba();
+  deba.quaternion.setFromRotationMatrix(IN_RACK);
+  deba.position.set(KNIFE_RACK_SLOT_X, 0.002, KNIFE_RACK_DEPTH / 2 - 0.006);
+  root.add(createKnifeRack(0.13), knife, deba);
   return root;
 }
 

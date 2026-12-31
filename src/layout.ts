@@ -399,6 +399,27 @@ export const KNIFE_REST: Vec3 = [
   KNIFE_HOLDER_LIP - (0.014 * Math.cos(knifePitch) + 0.06 * Math.sin(knifePitch)),
   KNIFE_HOLDER_LENGTH / 2 + 0.006 - (0.06 * Math.cos(knifePitch) - 0.014 * Math.sin(knifePitch)),
 ];
+/**
+ * The knife racks (包丁差し; the user, 2026-12-31: "at about the waist"): a
+ * flat hinoki case hung on the chef's edge of the counter for the yanagiba,
+ * and one on the work table's for the deba, each on the knife hand's side:
+ * the blades down inside, the handles up, their butts level with the board
+ * they hang by, so that a hand on its way to the work passes over them. No
+ * lower: the headset's cameras lose a hand down by the thigh (see
+ * RICE_TUB_TOP). At the counter it hangs on this side of the rice tub: past
+ * it the tub hides it from the chef.
+ */
+export const KNIFE_RACK_WIDTH = 0.17;
+export const KNIFE_RACK_DEPTH = 0.036;
+export const KNIFE_RACK_HEIGHT = 0.33;
+/** The slots' centres, either side of the partition. */
+export const KNIFE_RACK_SLOT_X = 0.05;
+/** The middle of each rack's open top, where the handles begin, on its back face. */
+export const KNIFE_RACK_BAR: Vec3 = [0.2, WORK_COUNTER_TOP - 0.13, TSUKEDAI_CHEF_Z + WORK_COUNTER_DEPTH];
+/** Turned half round: its back is on the work table's front edge, before the chef who stands there. */
+export const KNIFE_RACK_BACK: Vec3 = [WORKTABLE_X - 0.215, SINK_TOP - 0.11, BACK_ROW_Z];
+/** For a left-handed chef, clear of the trash bin. */
+export const KNIFE_RACK_BACK_LEFT_X = WORKTABLE_X + 0.185;
 export const WET_CLOTH_X = 0.575;
 /** The kitchen paper box on the board's back edge, between the nori box and the work. */
 export const PAPER_BOX_X = -0.2;

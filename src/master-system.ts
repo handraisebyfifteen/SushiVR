@@ -1927,12 +1927,10 @@ export class MasterSystem extends createSystem({
       }
       case 'holdKnife':
       case 'putKnife': {
-        const knife = this.stationPos(StationKind.Knife);
-        if (!knife) return false;
         const k = this.phase(1.6);
-        // The handle, out of the knife box toward the chef.
-        a.copy(knife).add(off.set(0, 0.16, 0.12));
-        b.copy(knife).add(off.set(0, 0.06, 0.12));
+        // The handle, in the rack at the waist or out of the knife box toward the chef.
+        a.copy(progress.knifeGripAt).add(off.set(0, 0.12, 0.02));
+        b.copy(progress.knifeGripAt).add(off.set(0, 0.03, 0.01));
         const closed = k > 0.45;
         rice.pose(this.there(k, a, b), yaw, (step === 'holdKnife') === closed ? 1 : 0, 0);
         return true;

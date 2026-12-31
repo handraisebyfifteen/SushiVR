@@ -13,6 +13,7 @@ import type { HandReader } from './hand-reader.js';
 import { handedness, setLeftHanded, sideSign, sideX } from './handedness.js';
 import { hands } from './hands.js';
 import { SEATED_EYE_HEIGHT, SINK_TOP } from './layout.js';
+import { DEBA_SLOT, rackGrip, YANAGIBA_SLOT } from './knife-rack.js';
 import { masterApi } from './master-system.js';
 import { placeApi } from './place-system.js';
 import { KNOB_HOLD, KNOB_STEP } from './range-system.js';
@@ -495,6 +496,7 @@ export class PracticeSystem extends createSystem({
       // Shift+R: the start-again tag: asks, then yes (Shift+1: keep playing).
       KeyR: () => (e.shiftKey ? this.restartTag(false) : this.returnSaku()),
       KeyK: () => (e.shiftKey ? this.changeHands() : this.knife()),
+      KeyE: () => this.knifeHome(),
       KeyX: () => this.cut(),
       KeyD: () => this.sharpenKey(),
       KeyW: () => this.wipeBlade(),
@@ -943,6 +945,22 @@ export class PracticeSystem extends createSystem({
     ]);
   }
 
+  /** E: the knife in hand (the yanagiba or the deba) taken to its rack at the waist and let go there. */
+  private knifeHome(): void {
+    const side = chef.riceSide;
+    const holding = chef.hands[side].holding;
+    if (holding !== Held.Knife && holding !== Held.Deba) return this.say('No knife in hand');
+    if (this.driver[side].busy) return this.say('Rice hand is busy');
+    const at = rackGrip(holding === Held.Knife ? YANAGIBA_SLOT : DEBA_SLOT, new Vector3());
+    this.run(side, 'Knife into the rack', [
+      move(at, v(0, 0.14, 0.02), 'palm', 0.35),
+      move(at, v(0, 0.05, 0.01), 'palm', 0.2),
+      pose('default'),
+      wait(0.2),
+      this.rest(side, null),
+    ]);
+  }
+
   /** K: the rice hand closes on the knife handle, or opens to put the knife down. */
   private knife(): void {
     const side = chef.riceSide;
@@ -960,11 +978,11 @@ export class PracticeSystem extends createSystem({
     const at = this.reachable(StationKind.Knife);
     if (!at) return;
     this.run(side, 'Knife in hand', [
-      // The handle stands out of the knife box toward the chef, 12 cm from the knife's origin.
-      move(at, v(0, 0.14, 0.12), 'palm', 0.35, { yaw: 0 }),
-      move(at, v(0, 0.06, 0.12), 'palm', 0.15),
+      // To the handle, in the rack at the waist or out of the knife box toward the chef.
+      move(progress.knifeGripAt.clone(), v(0, 0.12, 0.03), 'palm', 0.35, { yaw: 0 }),
+      move(progress.knifeGripAt.clone(), v(0, 0.04, 0.01), 'palm', 0.15),
       // The fingers hook round the handle, short of a fist.
-      move(at, v(0, 0.06, 0.12), 'palm', 0.12, { curl: 0.55 }),
+      move(progress.knifeGripAt.clone(), v(0, 0.04, 0.01), 'palm', 0.12, { curl: 0.55 }),
       wait(0.12),
       moveLocal(sideV(KNIFE_READY), 'palm', 0.3),
     ]);
@@ -3217,7 +3235,7 @@ export class PracticeSystem extends createSystem({
       'Drag: look     T: turn around     ` shaky hands (test)',
       '1 soap  2 wash  3 towel  C cloth  V wipe  B rinse',
       '4 take the order  5 selected  6 next  7 order it  8 restock  R back',
-      'K knife   X cut   W wipe the blade   D sharpen (at the sink)',
+      'K knife   E knife into the rack   X cut   W wipe the blade   D sharpen (at the sink)',
       'N neta   J tezu   L hold, let go on the beat: rice',
       'Y wasabi   H hands   Z nori   U spread   I roll',
       'Space touch on the beat   F flip   G half turn',

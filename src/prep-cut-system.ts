@@ -18,7 +18,9 @@ import { DEBA, KnifeGrip, KnifeHold, type KnifeLine, newKnifeLine } from './knif
 import { debugLines } from './debug.js';
 import { COLOR_DONE, COLOR_WARN, feedback, glowObject } from './feedback.js';
 import { chef, edgeCatches, prep, riceOnTable, type Side, staff, tap, wearKnife } from './game-state.js';
-import { handedness, sideX } from './handedness.js';
+import { handedness, type Pose, sideX } from './handedness.js';
+import { DEBA_SLOT, hangRack, RackDrop, rackGrip, rackPose } from './knife-rack.js';
+import { createKnifeRack } from './scene-assets/counter.scene-asset.js';
 import { hands, RubTracker } from './hands.js';
 import { cureApi, nakagoApi, prepApi, rangeApi, tamagoApi, tsumeApi } from './prep-api.js';
 import { NAKAGO_FLOOR } from './scene-assets/lib/nakago-look.js';
@@ -30,6 +32,7 @@ import {
   BRUSH_LEFT_X,
   BRUSH_X,
   BRUSH_Z,
+  KNIFE_RACK_BACK,
   DEBA_LEFT_X,
   DEBA_REST_D,
   DEBA_REST_H,
@@ -155,6 +158,8 @@ const TOOL_PICK = 0.07;
 /** The deba's handle: a pinch, or the closing hand, this close to it takes it. */
 const DEBA_PICK = 0.085;
 const DEBA_HANDLE = 0.06;
+/** From where it lies on its rest to the middle of its handle. */
+const DEBA_LAID_GRIP = new Vector3(0, 0.01, -0.07);
 /** The pile of scraps on the board, front right of the work (root-local), lying across the board. */
 const SCRAP_X = 0.28;
 const SCRAP_Z = 0.08;
@@ -331,6 +336,12 @@ export class PrepCutSystem extends createSystem({
   /** The tray under the fillets on their way to the bar. */
   private tray: Object3D | null = null;
   private debaRest: Object3D | null = null;
+  /** The rack at the waist (src/knife-rack.ts), and whether the deba is in it or lies on its rest beside the fish's board. */
+  private rack: Object3D | null = null;
+  private debaInRack = true;
+  private debaWorking = false;
+  private readonly debaDrop = new RackDrop(DEBA_SLOT);
+  private readonly debaPose: Pose = { position: new Vector3(), quaternion: new Quaternion(), scale: new Vector3() };
   /** 0 on the table, 1 stood up at the wall. */
   private boardUp = 1;
   private sinkBin: Object3D | null = null;
@@ -492,6 +503,8 @@ export class PrepCutSystem extends createSystem({
     // The deba on its rest at the board's end, its handle toward the chef; the palm brush at the basin; the tweezers where the pin bones are.
     this.debaRest = createDebaRest(DEBA_REST_W, DEBA_REST_D, DEBA_REST_H);
     this.world.createTransformEntity(this.debaRest);
+    this.rack = createKnifeRack(SINK_TOP - KNIFE_RACK_BACK[1]);
+    this.world.createTransformEntity(this.rack);
     this.addTool('Deba', createDeba(), -Math.PI / 2);
     this.addTool('Tweezers', createTweezers(), 0);
     this.addTool('PalmBrush', createPalmBrush(), Math.PI / 2);
@@ -512,7 +525,7 @@ export class PrepCutSystem extends createSystem({
         const x = handedness.left ? DEBA_LEFT_X : DEBA_X;
         this.debaRest?.position.set(x, SINK_TOP, DEBA_REST_Z);
         t.home.set(x, SINK_TOP + DEBA_REST_H + 0.001, DEBA_Z);
-        t.grip.copy(t.home).add(this.tmp.set(0, 0.01, -0.07));
+        if (this.rack) hangRack(this.rack, 'back');
       } else if (t.kind === 'PalmBrush') {
         t.home.set(handedness.left ? BRUSH_LEFT_X : BRUSH_X, SINK_TOP, BRUSH_Z);
         t.grip.copy(t.home).add(this.tmp.set(0, 0.03, 0));
@@ -538,8 +551,23 @@ export class PrepCutSystem extends createSystem({
 
   /** By the quaternion: set through the Euler angles at a quarter turn, the tilt it had in the hand stays (the deba stood stuck in the sink). */
   private layTool(t: Tool): void {
+    if (t.kind === 'Deba') {
+      if (this.debaInRack) {
+        rackPose(DEBA_SLOT, this.debaPose);
+        t.object.position.copy(this.debaPose.position);
+        t.object.quaternion.copy(this.debaPose.quaternion);
+        rackGrip(DEBA_SLOT, t.grip);
+        return;
+      }
+      t.grip.copy(this.debaBeside(t));
+    }
     t.object.position.copy(t.home);
     t.object.quaternion.setFromAxisAngle(this.yAxis, t.homeYaw);
+  }
+
+  /** The deba's handle when it lies on its rest. */
+  private debaBeside(t: Tool): Vector3 {
+    return this.tmp.copy(t.home).add(DEBA_LAID_GRIP);
   }
 
   private tool(kind: Tool['kind']): Tool | undefined {
@@ -681,7 +709,14 @@ export class PrepCutSystem extends createSystem({
     this.guide.visible = false;
     for (const m of this.materials) m.root.visible = false;
     for (const l of this.loose) for (const p of l.parts) p.visible = false;
-    for (const o of [this.fishBox, this.fishStand, this.workBoard, this.debaRest, this.sinkBin, ...this.tools.map((t) => t.object)]) if (o) o.visible = false;
+    for (const o of [this.fishBox, this.fishStand, this.workBoard, this.debaRest, this.sinkBin, ...this.tools.filter((t) => t.kind !== 'Deba').map((t) => t.object)]) if (o) o.visible = false;
+    // The deba stays in sight, home in its rack.
+    const deba = this.tool('Deba');
+    if (deba && deba.held < 0) {
+      this.debaInRack = true;
+      deba.object.visible = true;
+      this.layTool(deba);
+    }
     this.showBarBin(true);
     console.log('[Prep] the ice box is put away');
   }
@@ -814,6 +849,7 @@ export class PrepCutSystem extends createSystem({
     const hand = hands.all[side];
     const state = chef.hands[side];
     if (t.held < 0) {
+      this.updateDebaRack(t);
       const free = (prep.next === 'cut' || prep.next === 'scale') && prep.where === 'table' && hand.tracked && state.holding === Held.None && !this.carried[side];
       const beside = free && (this.toDeba(t, hand.palm) < DEBA_PICK || this.toDeba(t, hand.grasp) < DEBA_PICK);
       const hooked = this.debaGrip.hooks(hand, beside);
@@ -822,6 +858,7 @@ export class PrepCutSystem extends createSystem({
       if (!gripped && !hooked && !pinched) return;
       this.debaGrip.take(hand, gripped || hooked);
       this.debaHold.reset();
+      this.debaDrop.reset();
       this.debaHold.read(hand, side, delta);
       t.held = side;
       state.holding = Held.Deba;
@@ -831,14 +868,30 @@ export class PrepCutSystem extends createSystem({
       return;
     }
     this.debaHold.read(hand, side, delta);
+    if (hand.tracked) this.debaDrop.follow(hand.palm, delta, this.debaBeside(t));
     if (this.debaGrip.holds(hand, this.debaHold.settled > 0 ? KNIFE_CUT_OPEN_SECONDS : KNIFE_OPEN_SECONDS, delta)) return;
+    // Let go at the rack, it goes in; anywhere else it lies beside the board.
+    this.debaInRack = this.debaDrop.here;
     this.putBack(t);
     coach.done('putDeba');
   }
 
-  /** From a point to the nearest part of the deba's handle, lying in its place (along Z). */
+  /** It starts the prep in the rack at the waist and goes home to it at the end, and when the rice takes the table (its rest is put away then). */
+  private updateDebaRack(t: Tool): void {
+    const home = this.debaWorking !== prep.active || (!this.debaInRack && riceOnTable());
+    this.debaWorking = prep.active;
+    if (!home) return;
+    this.debaInRack = true;
+    this.layTool(t);
+  }
+
+  /** From a point to the nearest part of the deba's handle: standing in the rack, or lying on its rest (along Z). */
   private toDeba(t: Tool, p: Vector3): number {
     const dz = p.z - t.grip.z;
+    if (this.debaInRack) {
+      const dy = p.y - t.grip.y;
+      return Math.hypot(p.x - t.grip.x, dz, dy - Math.max(-DEBA_HANDLE, Math.min(DEBA_HANDLE, dy)));
+    }
     return Math.hypot(p.x - t.grip.x, p.y - t.grip.y, dz - Math.max(-DEBA_HANDLE, Math.min(DEBA_HANDLE, dz)));
   }
 
@@ -861,7 +914,7 @@ export class PrepCutSystem extends createSystem({
       const deba = this.tool('Deba');
       if (this.debaRest && deba) {
         this.debaRest.visible = !riceOnTable() || deba.held >= 0;
-        deba.object.visible = this.debaRest.visible;
+        deba.object.visible = this.debaRest.visible || this.debaInRack;
       }
       if (this.workGlow > 0) {
         this.workGlow -= delta;
@@ -1612,6 +1665,7 @@ export class PrepCutSystem extends createSystem({
 
   /** The fist with the knife is by this line (its middle, half its length; across the board or toward the chef), low enough to work on it. */
   private fistNear(f: Vector3, line: Vector3, half: number, across: boolean, floor: number): boolean {
+    if ((this.tool('Deba')?.held ?? -1) >= 0 ? this.debaDrop.busy : knifeApi.atRack) return false;
     const was = this.cutNear ? 1 : 0;
     const dx = Math.abs(f.x - line.x);
     const dz = Math.abs(f.z - line.z);
