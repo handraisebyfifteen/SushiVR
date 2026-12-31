@@ -15,10 +15,6 @@ export interface PieceResult {
   tsumeOk: boolean;
   /** A boiled kuruma-ebi's boil (about ten seconds), or null. */
   prawnBoil: 'Excellent' | 'Good' | 'Poor' | 'Bad' | null;
-  headOk: boolean;
-  angleOk: boolean;
-  skinOk: boolean;
-  hospitalityOk: boolean;
   /** 1 = just cut, 0 = stale. */
   freshness: number;
   handsDirty: boolean;
@@ -46,8 +42,8 @@ const JUDGE_POINTS: Record<JudgeKind, number> = {
 };
 
 /**
- * 100 points: rhythm 30, right item 15, wasabi 10, orientation 15 (head 6,
- * angle 6, skin 3), hospitality 10, freshness 10, hygiene 10. Serving with
+ * 100 points: 25 to begin with (a piece turns to the customer by itself on
+ * the geta), rhythm 30, right item 15, wasabi 10, freshness 10, hygiene 10. Serving with
  * unwashed hands also costs 20 more (food-poisoning risk). A dirty board,
  * soap during service, an unwiped knife and the cloth taken up with the neta
  * or rice in hand each cost 5. The anago or the
@@ -56,7 +52,7 @@ const JUDGE_POINTS: Record<JudgeKind, number> = {
  */
 export function scorePiece(r: PieceResult): Score {
   const penalties: IconKind[] = [];
-  let score = 0;
+  let score = 25;
   const rhythm = r.judges.length ? r.judges.reduce((sum, j) => sum + JUDGE_POINTS[j], 0) / r.judges.length : 100;
   score += (rhythm / 100) * 30;
   if (rhythm < 70) penalties.push('rhythm');
@@ -73,12 +69,6 @@ export function scorePiece(r: PieceResult): Score {
     score -= r.prawnBoil === 'Bad' ? 15 : 5;
     penalties.push('boil');
   }
-  if (r.headOk) score += 6;
-  if (r.angleOk) score += 6;
-  if (r.skinOk) score += 3;
-  if (!r.headOk || !r.angleOk || !r.skinOk) penalties.push('orientation');
-  if (r.hospitalityOk) score += 10;
-  else penalties.push('hand');
   score += 10 * r.freshness;
   if (r.freshness < 0.99) penalties.push('fresh');
   let hygiene = 10;

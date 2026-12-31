@@ -8,7 +8,7 @@ import {
   Quaternion,
   Vector3,
 } from '@iwsdk/core';
-import { type BurnerView, chef, cupboard, cure, holdingAnything, nakago, nakagoWanted, orderKind, orderNeta, type Place, prep, progress, range, prawn, service, shari, sharpen, staff, tamago, tap, tea, tsume } from './game-state.js';
+import { type BurnerView, chef, cupboard, cure, holdingAnything, isAt, nakago, nakagoWanted, orderKind, orderNeta, type Place, prep, progress, range, prawn, service, shari, sharpen, staff, tamago, tap, tea, tsume } from './game-state.js';
 import type { HandReader } from './hand-reader.js';
 import { handedness, setLeftHanded, sideSign, sideX } from './handedness.js';
 import { hands } from './hands.js';
@@ -175,7 +175,6 @@ const FINGER_PITCH = -0.35;
 const ROLL_RATE = 10;
 const LOOK_PITCH_DEG = -22;
 const HEAD_TURN_RATE_DEG = 320;
-const HEADING_STEP_DEG = 45;
 /** Where the emulator's hands start (seated, resting just over the board): either side, height, forward. */
 const EMU_HAND_X = 0.16;
 const EMU_HAND_Y = 0.93;
@@ -422,8 +421,8 @@ export class PracticeSystem extends createSystem({
       return;
     }
     if (e.code === 'KeyL') {
-      // Held: down in the rice tub. Let go: back up (beat 2 is judged then).
-      if (!e.repeat) (down ? this.riceDown() : this.riceUp());
+      // Held: down in the rice tub. Let go: back up (beat 2 is judged then). Shift+L: the rice in hand back into it.
+      if (!e.repeat) (down && e.shiftKey ? this.riceBack() : down ? this.riceDown() : this.riceUp());
       e.preventDefault();
       return;
     }
@@ -510,8 +509,6 @@ export class PracticeSystem extends createSystem({
       KeyF: () => this.flip(),
       KeyG: () => this.halfTurn(),
       KeyM: () => this.carry(),
-      KeyQ: () => this.turnPiece(HEADING_STEP_DEG),
-      KeyE: () => this.turnPiece(-HEADING_STEP_DEG),
       KeyS: () => this.serve(),
     };
     const verb = verbs[e.code];
@@ -573,26 +570,33 @@ export class PracticeSystem extends createSystem({
 
   // ---- verbs: hygiene ----------------------------------------------------------
 
+  /** 1: the left hand waits under the soap's nozzle, the right one presses the pump down. */
   private soap(): void {
-    const side = this.freeHand();
     const at = this.reachable(StationKind.Soap);
-    if (side === null || !at) return;
-    this.run(side, 'Soap pump', [
-      move(at, v(0, 0.12, 0), 'palm', 0.35),
-      move(at, v(0, 0.03, 0), 'palm', 0.15),
-      pinch(1),
-      wait(0.15),
-      pinch(0),
-      wait(0.05),
-      move(at, v(0, 0.12, 0), 'palm', 0.15),
-      this.rest(side),
+    if (!at) return;
+    if (this.driver[0].busy || this.driver[1].busy) return this.say('Hands are busy');
+    if (chef.hands[0].holding !== Held.None || chef.hands[1].holding !== Held.None) {
+      return this.say('Put things down first');
+    }
+    this.run(0, 'Soap pump', [
+      move(at, v(-0.09, -0.1, 0.02), 'palm', 0.35),
+      wait(0.9),
+      this.rest(0),
+    ]);
+    this.run(1, 'Soap pump', [
+      move(at, v(0, 0.12, 0), 'palm', 0.45),
+      move(at, v(0, 0, 0), 'palm', 0.25),
+      wait(0.1),
+      move(at, v(0, 0.12, 0), 'palm', 0.2),
+      this.rest(1),
     ]);
   }
 
   /** Tab: an empty hand lifts the tap's lever, or presses it down. */
   private tapKey(): void {
     if (!this.inFront(tap.leverAt)) return;
-    const side = this.freeHand();
+    const main = chef.riceSide;
+    const side = !this.driver[main].busy && chef.hands[main].holding === Held.None ? main : this.freeHand();
     if (side === null) return;
     const at = tap.leverAt.clone();
     this.run(side, tap.on ? 'Shutting the tap' : 'Opening the tap', [
@@ -979,19 +983,21 @@ export class PracticeSystem extends createSystem({
     if (progress.kind === 'maki' ? progress.coreOnBoard || progress.coreHeld : progress.hasNeta) return this.say('A slice is already cut');
     if (this.driver[rice].busy || !this.ready(neta, Held.None)) return;
     const saku = progress.sakuAt.clone();
-    // The blade runs 0.15 m ahead of the palm; draw it from just beyond the saku to past its near edge.
-    const guide = v(saku.x + sideX(0.075), saku.y, saku.z);
+    // The blade runs 0.15 m ahead of the palm: from the slanted line, over the saku, drawn to the chest.
+    const guide = progress.cutAt.clone();
+    const slant = (progress.cutYaw * Math.PI) / 180;
+    const on = (back: number, up: number) => v(Math.sin(slant) * back, up, Math.cos(slant) * back);
     this.run(neta, 'Hand on the saku', [
-      move(saku, v(0, 0.06, 0), 'palm', 0.3),
+      move(saku, sideV(v(-0.06, 0.06, 0)), 'palm', 0.3),
       wait(1.25),
       this.rest(neta),
     ]);
     this.run(rice, 'Cutting', [
       wait(0.3),
-      move(guide, v(0, 0.18, 0.09), 'palm', 0.3, { yaw: 0 }),
-      move(guide, v(0, 0.06, 0.09), 'palm', 0.15),
-      move(guide, v(0, 0.06, 0.23), 'palm', 0.5),
-      move(guide, v(0, 0.18, 0.23), 'palm', 0.15),
+      move(guide, on(0.1, 0.18), 'palm', 0.3, { yaw: progress.cutYaw }),
+      move(guide, on(0.1, 0.06), 'palm', 0.15),
+      move(guide, on(0.1, 0.06).add(v(0, 0, 0.1)), 'palm', 0.5),
+      move(guide, on(0.1, 0.18).add(v(0, 0, 0.1)), 'palm', 0.15),
       moveLocal(sideV(KNIFE_READY), 'palm', 0.3),
     ]);
   }
@@ -1005,13 +1011,14 @@ export class PracticeSystem extends createSystem({
     if (next !== 'take' && next !== 'stock' && next !== 'discard') {
       return this.say(next === 'cut' ? 'Cut it first (K, X)' : next === 'pull' ? 'Pull it off first (0)' : next === 'wipe' ? 'Pat it dry first (-)' : next ? 'Its work first (Tab)' : 'Nothing to carry');
     }
-    // Stage 4: the whole fish's wash board and the scraps there are at the sink; their box at the drainboard's foot.
+    // Stage 4: the whole fish's board and the scraps there are on the work table; their box at the drainboard's foot.
     const fromBox = next === 'take' && prep.takeFrom === 'fish' && !prep.materialHeld;
-    if (prep.where === 'sink' && !this.reachPlace(fromBox ? 'drain' : 'sink', 'back')) return;
-    // A fish to cure: picked up at the board, carried to its tray on the drainboard.
+    const away = (1 - side) as 0 | 1;
+    if (prep.where !== 'board' && next !== 'stock' && !this.reachPlace(fromBox ? 'drain' : prep.where, 'back', away)) return;
+    // A fish to cure: picked up where it was opened, carried to its tray on the drainboard.
     if (next === 'stock' && prep.stockTo === 'cure') {
       if (!prep.productHeld) {
-        if (!this.reachPlace('seat', 'front')) return;
+        if (prep.where === 'table' ? !this.reachPlace('table', 'back') : !this.reachPlace('seat', 'front')) return;
         return this.pickHold(side, prep.productAt.clone(), 'Up, for its tray');
       }
       if (!this.reachPlace('drain', 'back', (1 - side) as 0 | 1)) return;
@@ -1019,24 +1026,20 @@ export class PracticeSystem extends createSystem({
       return this.dropAt(side, prep.slotAt.clone().add(v(0, 0.03, 0)), 'Into the tray');
     }
     if (next === 'take' && prep.materialHeld) {
-      // Carried from the sink: down on the wash board, or onto the manaita from the stool.
-      if (prep.where === 'board' && !this.reachPlace('seat', 'front', (1 - side) as 0 | 1)) return;
+      // Carried from the back row: down on its board there, into the sink, or onto the manaita from the stool.
+      if (prep.where === 'board' && !this.reachPlace('seat', 'front', away)) return;
       if (!this.ready(side, Held.Saku)) return;
-      return this.dropAt(side, prep.slotAt.clone().add(v(0, 0.02, 0)), prep.takeTo === 'wash' ? 'Onto the wash board' : 'Onto the board');
+      return this.dropAt(side, prep.slotAt.clone().add(v(0, 0.02, 0)), prep.takeTo === 'sink' ? 'Into the sink' : prep.takeTo === 'work' ? 'Onto the board by the sink' : 'Onto the board');
     }
     if (!this.ready(side, Held.None)) return;
-    if (next === 'take' && prep.takeFrom !== 'ice' && prep.takeTo === 'board') {
-      // From the sink to the manaita: taken up here, carried there next.
-      return this.pickHold(side, prep.boxAt.clone(), prep.takeFrom === 'wash' ? 'The washed fish in hand' : 'The fish in hand');
+    if (next === 'take' && prep.takeFrom !== 'ice') {
+      // From the box to its board, to the sink and back, and to the manaita: taken up here, carried there next.
+      return this.pickHold(side, prep.boxAt.clone(), 'The fish in hand');
     }
     let from: Vector3;
     let to: Vector3;
     let label: string;
-    if (next === 'take' && prep.takeTo === 'wash') {
-      from = prep.boxAt.clone();
-      to = prep.washAt.clone().add(v(0, 0.06, 0));
-      label = 'From the fish box to the wash board';
-    } else if (next === 'take') {
+    if (next === 'take') {
       const board = this.reachable(StationKind.CuttingBoard);
       if (!board) return;
       from = prep.boxAt.clone();
@@ -1168,7 +1171,21 @@ export class PracticeSystem extends createSystem({
     if (this.driver[rice].busy || this.driver[neta].busy) return this.say('Hands are busy');
     const material = prep.materialAt.clone();
     const g = prep.guideAt.clone();
-    this.run(neta, 'Hand on the fish', [move(material, v(sideX(-0.07), 0.04, -0.03), 'palm', 0.3), wait(1.35), this.rest(neta)]);
+    this.run(neta, 'Hand on the fish', [move(material, v(sideX(-0.07), 0.04, -0.03), 'palm', 0.3), wait(prep.guideBone ? 2 : 1.6), this.rest(neta)]);
+    if (prep.guideBone) {
+      // The blade flat across the fish, from its neck to the tail along the backbone; the palm this side of the fish.
+      const half = (prep.guideLength / 2 + 0.02) * prep.guideBone * (chef.facingBack ? -1 : 1);
+      this.run(rice, prep.say || 'Along the bone', [
+        wait(0.3),
+        move(g, v(-half, 0.14, 0.13), 'palm', 0.3, { yaw: 0 }),
+        move(g, v(-half, 0.03, 0.13), 'palm', 0.15),
+        wait(0.35),
+        move(g, v(half, 0.03, 0.13), 'palm', 0.9),
+        move(g, v(half, 0.18, 0.13), 'palm', 0.15),
+        moveLocal(sideV(KNIFE_READY), 'palm', 0.3),
+      ]);
+      return;
+    }
     if (prep.guideAcross) {
       // Fingers to the left, the blade 15 cm ahead of the palm. A cut: the blade on its edge, drawn from the right down
       // to the lower left (the owner: the stroke of a sword or a bat). A shave (skin, backbone): flat along the board, right to left.
@@ -1178,6 +1195,7 @@ export class PracticeSystem extends createSystem({
         wait(0.3),
         move(g, v(sideX(0.25), 0.2, 0), 'palm', 0.3, { yaw: 90 * sideSign() }),
         move(g, v(sideX(0.24), y0, 0), 'palm', 0.15),
+        wait(0.25),
         move(g, v(sideX(0.06), y1, 0), 'palm', 0.5),
         move(g, v(sideX(0.06), 0.18, 0), 'palm', 0.15),
         moveLocal(sideV(KNIFE_READY), 'palm', 0.3, { yaw: 0 }),
@@ -1190,6 +1208,7 @@ export class PracticeSystem extends createSystem({
       wait(0.3),
       move(g, v(0, 0.2, 0.09), 'palm', 0.3, { yaw: 0 }),
       move(g, v(0, y0, 0.09), 'palm', 0.15),
+      wait(0.25),
       move(g, v(0, y1, 0.23), 'palm', 0.5),
       move(g, v(0, 0.18, 0.23), 'palm', 0.15),
       moveLocal(sideV(KNIFE_READY), 'palm', 0.3),
@@ -1198,34 +1217,31 @@ export class PracticeSystem extends createSystem({
 
   // ---- stage 4: the whole fish (Tab drives these) ----------------------------------------
 
-  /** The scaler: taken from the soap strip, scraped back and forth over the fish until its scales are off, let go. */
+  /** The deba in the fist, scraped back and forth over the fish until its scales are off. */
   private scaleFish(): void {
     if (prep.next !== 'scale') return this.say('Nothing to scale now');
-    if (!this.reachPlace('sink', 'back')) return;
+    if (!this.reachPlace('table', 'back', chef.netaSide)) return;
     const side = chef.riceSide;
-    if (!this.ready(side, prep.scalerHeld ? Held.Scaler : Held.None)) return;
-    const tool = prep.scalerAt.clone();
+    if (!this.ready(side, Held.Deba)) return;
     const fish = prep.materialAt.clone();
-    const steps: Step[] = [];
-    if (!prep.scalerHeld) steps.push(pinch(0), move(tool, v(0, 0.08, 0), 'grasp', 0.35), move(tool, v(0, 0.004, 0), 'grasp', 0.2), wait(0.25), pinch(1), wait(0.15));
-    steps.push(
-      move(fish, v(0, 0.03, 0), 'grasp', 0.4),
-      move(fish, v(0, 0.005, 0), 'grasp', 0.15),
-      rub(fish, v(0, 0.005, 0), 'grasp', 6, 0.1, 1.6, () => prep.next !== 'scale'),
-      pinch(0),
-      wait(0.1),
-      this.rest(side),
-    );
-    this.run(side, prep.say || 'Scaling', steps);
+    this.run(side, prep.say || 'Scaling', [
+      move(fish, v(0, 0.12, 0.13), 'palm', 0.4),
+      move(fish, v(0, 0.05, 0.13), 'palm', 0.15),
+      wait(0.25),
+      rub(fish, v(0, 0.05, 0.13), 'palm', 6, 0.1, 1.6, () => prep.next !== 'scale'),
+      moveLocal(sideV(KNIFE_READY), 'palm', 0.3),
+    ]);
   }
 
-  /** The fish pinched and lifted a little: it rolls over. */
+  /** The fish pinched by the tail and taken over to the other side: it rolls over (rolled over on its length, it is lifted). */
   private turnFish(): void {
     if (prep.next !== 'turn') return this.say('Nothing to turn now');
-    if (prep.where === 'sink' ? !this.reachPlace('sink', 'back') : !this.reachPlace('seat', 'front')) return;
+    if (!this.toPrepBoard(chef.netaSide)) return;
     const side = chef.netaSide;
     if (!this.ready(side, Held.None)) return;
     const at = prep.pullNeta.clone();
+    // Over the fish's middle, to its other end (in the chef's frame, turned about at the back row).
+    const over = Math.sign(prep.materialAt.x - at.x) * (chef.facingBack ? -1 : 1) * 0.18;
     this.run(side, prep.say || 'Turning it over', [
       pinch(0),
       move(at, v(0, 0.06, 0), 'grasp', 0.3),
@@ -1233,7 +1249,7 @@ export class PracticeSystem extends createSystem({
       wait(0.25),
       pinch(1),
       wait(0.15),
-      move(at, v(0, 0.09, 0), 'grasp', 0.35),
+      move(at, prep.turnEnds ? v(over, 0.03, 0) : v(0, 0.09, 0), 'grasp', 0.45),
       wait(0.1),
       pinch(0),
       wait(0.1),
@@ -1241,22 +1257,42 @@ export class PracticeSystem extends createSystem({
     ]);
   }
 
-  /** A hand rubs the belly cavity under the running tap. */
+  /** Where the fish lies: at the bar, or on its board on the work table. */
+  private toPrepBoard(hand?: 0 | 1): boolean {
+    return prep.where === 'table' ? this.reachPlace('table', 'back', hand) : this.reachPlace('seat', 'front', hand);
+  }
+
+  /** The palm brush beside the basin, in hand. */
+  private takePalmBrush(): void {
+    if (prep.next !== 'rinse') return this.say('Nothing to wash now');
+    if (!this.reachPlace('sink', 'back')) return;
+    this.pickHold(chef.riceSide, prep.brushAt.clone(), 'The palm brush in hand');
+  }
+
+  private putPalmBrush(): void {
+    const side = this.handWith(Held.PalmBrush);
+    if (side === null) return this.say('No brush in hand');
+    if (this.driver[side].busy) return this.say('Hands are busy');
+    this.run(side, 'The brush back', [pinch(0), wait(0.4), this.rest(side)]);
+  }
+
+  /** The fish scrubbed with the palm brush under the running tap. */
   private rinseFish(): void {
     if (prep.next !== 'rinse') return this.say('Nothing to rinse now');
-    if (!this.reachPlace('sink', 'back') || !this.water()) return;
-    const side = this.freeHand();
-    if (side === null) return;
+    const side = this.handWith(Held.PalmBrush);
+    if (side === null) return this.takePalmBrush();
+    if (!this.reachPlace('sink', 'back', (1 - side) as 0 | 1) || !this.water()) return;
+    if (this.driver[side].busy) return this.say('Hands are busy');
     const at = prep.rinseAt.clone();
     this.run(side, prep.say || 'Washing it', [
-      move(at, v(0, 0.05, 0), 'grasp', 0.3),
-      move(at, v(0, 0.01, 0), 'grasp', 0.2),
-      rub(at, v(0, 0.01, 0), 'grasp', 4, 0.04, 2, () => prep.next !== 'rinse'),
+      move(at, v(0, 0.1, 0), 'grasp', 0.3),
+      move(at, v(0, 0.03, 0), 'grasp', 0.2),
+      rub(at, v(0, 0.03, 0), 'grasp', 5, 0.04, 2, () => prep.next !== 'rinse'),
       this.rest(side),
     ]);
   }
 
-  /** The deba at the sink: a fist on its handle takes it; opened, it goes back. */
+  /** The deba at the fish's board: a fist on its handle takes it; opened, it goes back. */
   private deba(): void {
     const side = chef.riceSide;
     if (this.driver[side].busy) return this.say('Rice hand is busy');
@@ -1264,7 +1300,7 @@ export class PracticeSystem extends createSystem({
       this.run(side, 'Deba put back', [pose('default'), wait(0.1), this.rest(side, null)]);
       return;
     }
-    if (!this.reachPlace('sink', 'back')) return;
+    if (!this.reachPlace('table', 'back', chef.netaSide)) return;
     if (chef.hands[side].holding !== Held.None) return this.say('Rice hand is holding something');
     const at = prep.debaAt.clone();
     this.run(side, 'Deba in hand', [
@@ -1279,7 +1315,7 @@ export class PracticeSystem extends createSystem({
   /** The tweezers: taken from the board's back row, the tips down to each pin bone and up, then put back. */
   private pullPins(): void {
     if (prep.next !== 'pins') return this.say('No pin bones to pull now');
-    if (!this.reachPlace('seat', 'front')) return;
+    if (!this.toPrepBoard(prep.tweezersHeld ? chef.netaSide : undefined)) return;
     const side = chef.riceSide;
     if (!this.ready(side, prep.tweezersHeld ? Held.Tweezers : Held.None)) return;
     const tool = prep.tweezersAt.clone();
@@ -1292,9 +1328,9 @@ export class PracticeSystem extends createSystem({
     this.run(side, prep.say || 'Pulling the pin bones', steps);
   }
 
-  /** The scaler or the tweezers let go: back to its place. */
+  /** The tweezers let go: back to their place. */
   private putTool(): void {
-    const side = this.handWith(Held.Scaler) ?? this.handWith(Held.Tweezers);
+    const side = this.handWith(Held.Tweezers);
     if (side === null) return this.say('No tool in hand');
     if (this.driver[side].busy) return this.say('Hands are busy');
     this.run(side, 'Back in its place', [pinch(0), wait(0.1), this.rest(side)]);
@@ -1403,6 +1439,8 @@ export class PracticeSystem extends createSystem({
       case 'peelPrawn':
       case 'prawnFingers':
         return this.prawnKey();
+      case 'riceBack':
+        return this.riceBack();
       case 'holdKnife':
       case 'putKnife':
         return this.knife();
@@ -1431,6 +1469,10 @@ export class PracticeSystem extends createSystem({
         return this.scaleFish();
       case 'turnFish':
         return this.turnFish();
+      case 'holdBrush':
+        return this.takePalmBrush();
+      case 'putBrush':
+        return this.putPalmBrush();
       case 'rinseFish':
         return this.rinseFish();
       case 'holdDeba':
@@ -1542,7 +1584,7 @@ export class PracticeSystem extends createSystem({
 
   /** At `place` facing the right way: true. Otherwise one move toward it (a turn, or a step pointed with `hand`) and false. */
   private reachPlace(place: Place, facing: 'back' | 'front', hand?: 0 | 1): boolean {
-    if (chef.at !== place) {
+    if (!isAt(place)) {
       const wantBack = place !== 'seat';
       if (chef.facingBack !== wantBack) {
         this.world.getSystem(TurnSystem)?.turnAround();
@@ -2523,10 +2565,11 @@ export class PracticeSystem extends createSystem({
     this.run(side, 'Tezu', [
       pose('open'),
       move(at, v(0.13, 0.16, 0.12), 'palm', 0.25),
-      move(at, v(0, 0.12, 0), 'palm', 0.15),
-      move(at, v(0, 0.03, 0), 'palm', 0.15),
+      // The index and middle fingertips into the bowl.
+      move(at, v(sideX(0.01), 0.1, 0.01), 'tip', 0.15),
+      move(at, v(sideX(0.01), -0.01, 0.01), 'tip', 0.15),
       wait(0.1),
-      move(at, v(0, 0.12, 0), 'palm', 0.15),
+      move(at, v(sideX(0.01), 0.1, 0.01), 'tip', 0.15),
       move(at, v(0.13, 0.16, 0.12), 'palm', 0.15),
       pose('default'),
       this.rest(side),
@@ -2554,6 +2597,20 @@ export class PracticeSystem extends createSystem({
       move(sideV(TUB_DOWN), ZERO, 'palm', 0.05, { curl: 0.7 }),
       wait(0.1),
       move(sideV(TUB_UP), ZERO, 'palm', 0.2),
+      moveLocal(REST[side], 'grasp', 0.35, { curl: 0 }),
+    ]);
+  }
+
+  /** Shift+L: the rice hand comes back over the ohitsu and opens: the rice goes back in. */
+  private riceBack(): void {
+    const side = chef.riceSide;
+    if (!this.ready(side, Held.Rice)) return;
+    this.run(side, 'Rice back into the ohitsu', [
+      move(sideV(TUB_UP), ZERO, 'palm', 0.3, { curl: 0.7 }),
+      move(sideV(TUB_DOWN), ZERO, 'palm', 0.3, { curl: 0.7 }),
+      move(sideV(TUB_DOWN), ZERO, 'palm', 0.2, { curl: 0 }),
+      wait(0.3),
+      move(sideV(TUB_UP), ZERO, 'palm', 0.3),
       moveLocal(REST[side], 'grasp', 0.35, { curl: 0 }),
     ]);
   }
@@ -2702,7 +2759,7 @@ export class PracticeSystem extends createSystem({
     const geta = this.reachable(StationKind.Geta);
     if (!geta) return;
     if (chef.hands[rice].holding === Held.Sushi) {
-      this.run(rice, 'On the geta: serve with S', [
+      this.run(rice, 'Let go on the geta: served', [
         pinch(0),
         wait(0.1),
         move(geta, v(0, 0.4, 0.16), 'grasp', 0.2),
@@ -2712,7 +2769,7 @@ export class PracticeSystem extends createSystem({
     }
     if (progress.stage !== NigiriStage.Done) return this.say('Finish the piece first (touch 3)');
     const at = progress.pieceAt.clone();
-    this.run(rice, 'Carrying: Q / E to turn it, M to let go', [
+    this.run(rice, 'Carrying: M to let go', [
       move(at, v(0, 0.02, 0), 'grasp', 0.15, { yawBy: 0 }),
       pinch(1),
       wait(0.12),
@@ -2722,18 +2779,7 @@ export class PracticeSystem extends createSystem({
       move(geta, GETA_LET_GO, 'grasp', 0.3),
     ]);
     // The neta hand is free once the piece is lifted off it.
-    this.run(chef.netaSide, 'Carrying: Q / E to turn it, M to let go', [wait(0.35), this.rest(chef.netaSide)]);
-  }
-
-  /** Q / E: turn the carried piece 45 degrees left or right. */
-  private turnPiece(by: number): void {
-    const rice = chef.riceSide;
-    if (chef.hands[rice].holding !== Held.Sushi) return this.say('Carry the piece first (M)');
-    const d = this.driver[rice];
-    if (d.busy) return this.say('Rice hand is busy');
-    const geta = this.reachable(StationKind.Geta);
-    if (!geta) return;
-    this.run(rice, by > 0 ? 'Turned left' : 'Turned right', [move(geta, GETA_LET_GO, 'grasp', 0.2, { yawBy: by })]);
+    this.run(chef.netaSide, 'Carrying: M to let go', [wait(0.35), this.rest(chef.netaSide)]);
   }
 
   /** Tab on an anago or hamaguri nigiri on the geta: the tsume brush from its pot, one short stroke over the piece, let go (back into its pot). */
@@ -2815,10 +2861,11 @@ export class PracticeSystem extends createSystem({
     }
   }
 
-  /** S: hold a fist over the geta for a moment to serve. */
+  /** S: hold a fist over the geta for a moment to serve a piece without the tsume it waits for. */
   private serve(): void {
     const side = chef.riceSide;
-    if (progress.stage !== NigiriStage.Placed) return this.say('Put the piece on the geta first (M)');
+    // Let go on the geta, a piece goes by itself; only one still waiting for its tsume can be sent as it is.
+    if (progress.stage !== NigiriStage.Placed) return this.say('Carry the piece to the geta and let go (M): it is served');
     if (!this.ready(side, Held.None)) return;
     const geta = this.reachable(StationKind.Geta);
     if (!geta) return;
@@ -3174,7 +3221,7 @@ export class PracticeSystem extends createSystem({
       'N neta   J tezu   L hold, let go on the beat: rice',
       'Y wasabi   H hands   Z nori   U spread   I roll',
       'Space touch on the beat   F flip   G half turn',
-      'M carry / let go   Q E turn 45   S serve',
+      'M carry / let go   S serve',
       'Prep: 9 carry  0 pull off  X cut  - paper  [ board  ] noren',
       "Phone (a press a step): = fish shop  Shift+- greengrocer  ; cook  ' part-timer",
       "  Shift+= play mode  Shift+; hands  Shift+' tool names  ] noren in: close",

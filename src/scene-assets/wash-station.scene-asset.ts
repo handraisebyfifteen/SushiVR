@@ -162,21 +162,25 @@ export function createSinkUnit(): Group {
   riser.name = 'FaucetRiser';
   riser.position.set(bx, top + 0.13, riserZ);
   const armLen = riserZ - spoutZ;
+  // The arm and all that hangs on its end turn about the riser (src/tap-system.ts swings it clear of a board).
+  const swing = new Group();
+  swing.name = 'FaucetSwing';
+  swing.position.set(bx, top, riserZ);
   const arm = new Mesh(new CylinderGeometry(0.011, 0.011, armLen, seg(10), 1), steel);
   arm.name = 'FaucetArm';
   arm.rotation.x = Math.PI / 2;
-  arm.position.set(bx, top + 0.26, (riserZ + spoutZ) / 2);
+  arm.position.set(0, 0.26, -armLen / 2);
   const spout = new Mesh(new CylinderGeometry(0.011, 0.013, 0.05, seg(10), 1), steel);
   spout.name = 'FaucetSpout';
-  spout.position.set(bx, top + 0.235, spoutZ);
+  spout.position.set(0, 0.235, -armLen);
   // The valve over the spout, on the arm's front end, where a seated chef reaches it: a round body, and the lever
   // on its cap. The lever runs toward the chef (-Z); tilted up about its root (rotation.x > 0) the water runs (src/tap-system.ts).
   const valve = new Mesh(new CylinderGeometry(0.02, 0.018, 0.045, seg(16), 1), steel);
   valve.name = 'FaucetValve';
-  valve.position.set(bx, top + 0.265, spoutZ);
+  valve.position.set(0, 0.265, -armLen);
   const lever = new Group();
   lever.name = 'FaucetLever';
-  lever.position.set(bx, top + 0.295, spoutZ);
+  lever.position.set(0, 0.295, -armLen);
   const cap = new Mesh(new CylinderGeometry(0.017, 0.02, 0.016, seg(16), 1), steel);
   cap.name = 'FaucetCap';
   const stem = box(0.014, 0.009, 0.06, steel, 'FaucetStem');
@@ -184,11 +188,17 @@ export function createSinkUnit(): Group {
   const grip = box(0.026, 0.011, 0.04, steelDark, 'FaucetGrip');
   grip.position.set(0, 0.002, -0.085);
   lever.add(cap, stem, grip);
-  root.add(splash, riser, arm, spout, valve, lever);
+  swing.add(arm, spout, valve, lever);
+  root.add(splash, riser, swing);
   return root;
 }
 
-/** Hand soap: a pump bottle. Used when the bar opens, not during service. */
+/**
+ * Hand soap: a pump bottle. Used when the bar opens, not during service. The
+ * head (PumpHead, its origin on top of the pad a hand presses) slides down
+ * its neck and back (src/soap-system.ts); its nozzle reaches out over +X, the
+ * chef's left, so that the hand catching the soap stays clear of the bottle.
+ */
 export function createSoap(): Group {
   const root = new Group();
   root.name = 'Soap';
@@ -198,9 +208,22 @@ export function createSoap(): Group {
   const neck = new Mesh(new CylinderGeometry(0.008, 0.008, 0.04, seg(8), 1), plastic);
   neck.name = 'Neck';
   neck.position.y = 0.14;
-  const head = box(0.05, 0.015, 0.02, plastic, 'PumpHead');
-  head.position.set(0.012, 0.165, 0);
-  root.add(bottle, neck, head);
+  const collar = new Mesh(new CylinderGeometry(0.014, 0.016, 0.014, seg(14), 1), plastic);
+  collar.name = 'Collar';
+  collar.position.y = 0.127;
+  const head = new Group();
+  head.name = 'PumpHead';
+  head.position.y = 0.172;
+  const pad = new Mesh(new CylinderGeometry(0.017, 0.015, 0.012, seg(16), 1), plastic);
+  pad.name = 'PumpPad';
+  pad.position.y = -0.006;
+  const spout = box(0.075, 0.009, 0.012, plastic, 'PumpSpout');
+  spout.position.set(0.0375, -0.008, 0);
+  const nozzle = new Mesh(new CylinderGeometry(0.005, 0.004, 0.012, seg(10), 1), plastic);
+  nozzle.name = 'PumpNozzle';
+  nozzle.position.set(0.07, -0.018, 0);
+  head.add(pad, spout, nozzle);
+  root.add(bottle, neck, collar, head);
   return root;
 }
 

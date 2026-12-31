@@ -846,7 +846,7 @@ export class RangeSystem extends createSystem({
       b.root.rotation.y = 0;
       b.body.rotation.z = 0;
     };
-    const boardFree = overStation(at, StationKind.CuttingBoard) && !prep.onBoard;
+    const boardFree = overStation(at, StationKind.CuttingBoard) && (!prep.onBoard || prep.where === 'table');
     if (state === 'ice') {
       if (boardFree) {
         toBoard();

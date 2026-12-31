@@ -1,8 +1,9 @@
 import { BoxGeometry, type BufferGeometry, type Entity, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, Vector3, type World } from '@iwsdk/core';
 import { coach } from '../coach.js';
 import { knifeApi } from '../cutting-system.js';
+import { newKnifeLine } from '../knife-hold.js';
 import { COLOR_DONE, COLOR_WARN, feedback } from '../feedback.js';
-import { chef, orderKind, progress, service, wearKnife } from '../game-state.js';
+import { chef, orderKind, progress, service, type Side, wearKnife } from '../game-state.js';
 import type { HandReader } from '../hand-reader.js';
 import { sideX } from '../handedness.js';
 import { hands } from '../hands.js';
@@ -102,6 +103,8 @@ export class MakiAssembly implements Assembly {
   private spreading = false;
   private readonly placed: NetaId[] = [];
   private carriedItem: Entity | null = null;
+  /** The hand that carries the filling or the core. */
+  private carrySide: Side = 0;
   private carriedNeta: NetaId | null = null;
   private rolled = false;
   private rollStartZ: number | null = null;
@@ -140,6 +143,7 @@ export class MakiAssembly implements Assembly {
   private readonly guide: Mesh;
   private readonly tmp = new Vector3();
   private readonly guideAt = new Vector3();
+  private readonly cutLine = newKnifeLine();
 
   constructor(
     private readonly core: PieceCore,
@@ -204,8 +208,9 @@ export class MakiAssembly implements Assembly {
     else if (!this.filled()) {
       // Wasabi goes on the rice before the fillings.
       this.core.updateWasabi(riceHand, this.placed.length === 0 && !this.carriedItem && !this.coreHeld);
-      if (this.nextIsCore()) this.updateCore(netaHand);
-      else this.updateFilling(riceHand);
+      // Either hand, the usual one first.
+      if (this.nextIsCore()) this.updateCore();
+      else this.updateFilling();
     } else if (!this.rolled) this.updateRoll(riceHand, netaHand);
     else if (!this.squeezed) this.updateSqueeze(riceHand, netaHand);
     else if (!this.onBoard) this.updateLift();
@@ -297,29 +302,14 @@ export class MakiAssembly implements Assembly {
 
   // ---- 5: the fillings ---------------------------------------------------------
 
-  private updateFilling(hand: HandReader): void {
-    const state = chef.hands[chef.riceSide];
+  private updateFilling(): void {
     if (!this.carriedItem) {
-      if (!hand.tracked || !hand.pinchStart || state.holding !== Held.None) return;
-      const item = caseApi.chosen(chef.riceSide);
-      if (!item) return;
-      const neta = caseApi.neta(item);
-      if (NETA[neta].prep !== 'filling' || caseApi.check(chef.riceSide, item) !== 'ok') return;
-      const expected = this.wanted()?.[this.placed.length];
-      if (expected && expected !== neta) {
-        feedback.flash(StationKind.NetaCase, COLOR_WARN);
-        coach.mistake('wrongItem', StationKind.NetaCase);
-        console.log(`[Maki] ${neta} is not next`);
-        return;
-      }
-      if (caseApi.stock(item) < 1) return;
-      this.carriedItem = item;
-      this.carriedNeta = neta;
-      this.carried.geometry = caseLook(neta).geometry;
-      this.carried.material = lookMaterial(neta);
-      state.holding = Held.Filling;
+      this.takeFilling(chef.riceSide);
+      if (!this.carriedItem) this.takeFilling(chef.netaSide);
       return;
     }
+    const hand = hands.all[this.carrySide];
+    const state = chef.hands[this.carrySide];
     if (hand.tracked) {
       this.carried.position.copy(hand.grasp);
       this.carried.rotation.y = (hand.yawDeg * Math.PI) / 180;
@@ -343,6 +333,30 @@ export class MakiAssembly implements Assembly {
     }
   }
 
+  private takeFilling(side: Side): void {
+    const hand = hands.all[side];
+    const state = chef.hands[side];
+    if (!hand.tracked || !hand.pinchStart || state.holding !== Held.None) return;
+    const item = caseApi.chosen(side);
+    if (!item) return;
+    const neta = caseApi.neta(item);
+    if (NETA[neta].prep !== 'filling' || caseApi.check(item) !== 'ok') return;
+    const expected = this.wanted()?.[this.placed.length];
+    if (expected && expected !== neta) {
+      feedback.flash(StationKind.NetaCase, COLOR_WARN);
+      coach.mistake('wrongItem', StationKind.NetaCase);
+      console.log(`[Maki] ${neta} is not next`);
+      return;
+    }
+    if (caseApi.stock(item) < 1) return;
+    this.carriedItem = item;
+    this.carriedNeta = neta;
+    this.carried.geometry = caseLook(neta).geometry;
+    this.carried.material = lookMaterial(neta);
+    this.carrySide = side;
+    state.holding = Held.Filling;
+  }
+
   // ---- 5b: a core cut from a saku (the tekka's tuna) ----------------------------
 
   /** The next filling is cut from a saku in service, not taken from the case. */
@@ -356,7 +370,7 @@ export class MakiAssembly implements Assembly {
     return this.laid && !this.filled() && !this.coreOnBoard && !this.coreHeld && this.nextIsCore();
   }
 
-  /** A slice cut from the saku on the board for this roll's core: it lies there until the neta hand takes it. */
+  /** A slice cut from the saku on the board for this roll's core: it lies there until a hand takes it. */
   coreCut(neta: NetaId, at: Vector3): void {
     this.coreOnBoard = neta;
     this.coreHeld = false;
@@ -368,19 +382,28 @@ export class MakiAssembly implements Assembly {
     console.log(`[Maki] a slice of ${neta} for the core, on the board`);
   }
 
-  /** The neta hand takes the slice from the board and lays it along the middle of the rice. */
-  private updateCore(hand: HandReader): void {
-    const state = chef.hands[chef.netaSide];
+  private takeCore(side: Side): void {
+    const hand = hands.all[side];
+    const state = chef.hands[side];
+    if (!hand.tracked || !hand.pinchStart || state.holding !== Held.None) return;
+    if (hand.grasp.distanceTo(this.coreAt) > TOUCH_DISTANCE) return;
+    this.coreHeld = true;
+    this.carrySide = side;
+    state.holding = Held.Filling;
+    coach.done('takeNeta');
+    console.log('[Maki] the core on the hand');
+  }
+
+  /** A hand, either one, takes the slice from the board and lays it along the middle of the rice. */
+  private updateCore(): void {
     if (!this.coreOnBoard) return;
     if (!this.coreHeld) {
-      if (!hand.tracked || !hand.pinchStart || state.holding !== Held.None) return;
-      if (hand.grasp.distanceTo(this.coreAt) > TOUCH_DISTANCE) return;
-      this.coreHeld = true;
-      state.holding = Held.Filling;
-      coach.done('takeNeta');
-      console.log('[Maki] the core on the hand');
+      this.takeCore(chef.netaSide);
+      if (!this.coreHeld) this.takeCore(chef.riceSide);
       return;
     }
+    const hand = hands.all[this.carrySide];
+    const state = chef.hands[this.carrySide];
     if (hand.tracked) {
       this.carried.position.copy(hand.grasp);
       this.carried.rotation.y = (hand.yawDeg * Math.PI) / 180;
@@ -525,7 +548,7 @@ export class MakiAssembly implements Assembly {
     const holdingDown =
       neta.tracked && Math.hypot(neta.palm.x - core.focus.x, neta.palm.z - core.focus.z) < 0.14 && neta.palm.y < core.focus.y + 0.15;
     const over =
-      Math.abs(blade.x - this.guideAt.x) < 0.035 &&
+      Math.min(Math.abs(blade.x - this.guideAt.x), Math.abs(knifeApi.hold.mid.x - this.guideAt.x)) < 0.035 &&
       Math.abs(blade.z - this.guideAt.z) < g.span + CUT_STROKE + 0.04 &&
       blade.y < this.guideAt.y + 0.1;
     if (!holdingDown || !over) {
@@ -533,6 +556,14 @@ export class MakiAssembly implements Assembly {
       return;
     }
     if (this.cutStartZ === null) this.cutStartZ = blade.z;
+    // The blade lies along the line and goes down through the roll as it is drawn.
+    const line = this.cutLine;
+    line.from.set(this.guideAt.x, this.guideAt.y + this.radius, this.guideAt.z + g.span);
+    line.to.copy(line.from).z = this.guideAt.z - g.span;
+    line.floor = this.guideAt.y - this.radius;
+    line.part = Math.max(0, Math.min(1, (blade.z - this.cutStartZ) / CUT_STROKE));
+    line.swing = 0.44;
+    knifeApi.line = line;
     if (blade.z - this.cutStartZ < CUT_STROKE) return;
     this.cutStartZ = null;
     this.strokes++;

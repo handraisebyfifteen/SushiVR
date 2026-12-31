@@ -124,7 +124,7 @@ export interface NetaDef {
   /** English name shown in the game. */
   name: string;
   prep: Prep;
-  /** Which hand takes it from the case: the neta hand (left) or the rice hand (right). */
+  /** The hand that usually takes it from the case (the practice keys use it): the neta hand (left) or the rice hand (right). Either may. */
   hand: 'neta' | 'rice';
   /** Slices in a full saku, pieces in a tray, servings in a box. */
   stock: number;

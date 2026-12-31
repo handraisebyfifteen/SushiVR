@@ -48,7 +48,7 @@ export function createWholeFishPreview(): Group {
   place(hamachiHalf().root, 0.8, 0.55);
   place(wholeSaba().root, 0, 0.85);
   place(show(wholeSaba().root, filleted), 0.8, 0.85);
-  // The eight loose, beside their bowl of ice (as on the wash board).
+  // The eight loose, beside their bowl of ice (as on their board).
   const loose = kohadaRow().root;
   loose.getObjectByName('Bowl')!.visible = true;
   place(loose, 0, 1.15);

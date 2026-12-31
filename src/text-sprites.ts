@@ -54,14 +54,55 @@ export function makeTextSprite(text: string, options: TextOptions = {}): Sprite 
   return sprite;
 }
 
+/** A note's letters (canvas pixels, and metres), and the most letters a line holds. */
+const NOTE_PX = 56;
+const NOTE_EM = 0.029;
+const NOTE_LINE = 24;
+
+/** Words that do not fit on one short line: broken into lines of even length, the letters all one size (makeTextSprite shrinks a long line instead). */
+export function makeNoteSprite(text: string, options: { color?: string; background?: string } = {}): Sprite {
+  const words = text.split(' ');
+  const want = Math.max(NOTE_LINE * 0.6, text.length / Math.ceil(text.length / NOTE_LINE));
+  const lines: string[] = [];
+  let line = '';
+  for (const w of words) {
+    const longer = line ? `${line} ${w}` : w;
+    if (line && (longer.length > NOTE_LINE || line.length >= want)) {
+      lines.push(line);
+      line = w;
+    } else line = longer;
+  }
+  if (line) lines.push(line);
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d')!;
+  const font = `bold ${NOTE_PX}px sans-serif`;
+  ctx.font = font;
+  canvas.width = Math.ceil(Math.max(...lines.map((l) => ctx.measureText(l).width)) + NOTE_PX);
+  canvas.height = Math.ceil(NOTE_PX * (1.25 * lines.length + 0.6));
+  if (options.background) {
+    ctx.fillStyle = options.background;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  // A canvas resized forgets its font.
+  ctx.font = font;
+  ctx.fillStyle = options.color ?? '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  lines.forEach((l, i) => ctx.fillText(l, canvas.width / 2, canvas.height / 2 + (i - (lines.length - 1) / 2) * NOTE_PX * 1.25));
+  const sprite = new Sprite(new SpriteMaterial({ map: new CanvasTexture(canvas), depthTest: false, transparent: true }));
+  const m = NOTE_EM / NOTE_PX;
+  sprite.scale.set(canvas.width * m, canvas.height * m, 1);
+  sprite.renderOrder = 900;
+  sprite.name = `Text_${text}`;
+  return sprite;
+}
+
 export type IconKind =
   | 'rhythm'
   | 'fish'
   | 'wasabi'
   | 'tsume'
   | 'boil'
-  | 'orientation'
-  | 'hand'
   | 'fresh'
   | 'hygiene'
   | 'knife'
@@ -139,22 +180,6 @@ export function makeIconSprite(kind: IconKind): Sprite {
       ctx.lineTo(46, 46);
       ctx.stroke();
       break;
-    case 'orientation': // a curved arrow
-      ctx.beginPath();
-      ctx.arc(32, 32, 14, Math.PI * 0.2, Math.PI * 1.6);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(44, 14);
-      ctx.lineTo(46, 26);
-      ctx.lineTo(34, 24);
-      ctx.closePath();
-      ctx.fill();
-      break;
-    case 'hand': // a palm with fingers
-      ctx.fillRect(22, 30, 20, 18);
-      for (let i = 0; i < 4; i++) ctx.fillRect(22 + i * 5, 16, 3.5, 16);
-      ctx.fillRect(14, 30, 8, 4);
-      break;
     case 'fresh': // a clock
       ctx.beginPath();
       ctx.arc(32, 32, 15, 0, Math.PI * 2);
@@ -197,6 +222,31 @@ export function makeIconSprite(kind: IconKind): Sprite {
   sprite.scale.set(0.05, 0.05, 1);
   sprite.renderOrder = 901;
   sprite.name = `Icon_${kind}`;
+  return sprite;
+}
+
+/** A plain arrowhead pointing to the viewer's left or right: "over there". */
+export function makeSideArrowSprite(side: 'left' | 'right'): Sprite {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+  const [tip, base] = side === 'left' ? [10, 48] : [54, 16];
+  ctx.fillStyle = '#FFE08A';
+  ctx.strokeStyle = 'rgba(25,22,20,0.9)';
+  ctx.lineWidth = 6;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(tip, 32);
+  ctx.lineTo(base, 8);
+  ctx.lineTo(base, 56);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.fill();
+  const sprite = new Sprite(new SpriteMaterial({ map: new CanvasTexture(canvas), depthTest: false, transparent: true }));
+  sprite.scale.set(0.055, 0.055, 1);
+  sprite.renderOrder = 902;
+  sprite.name = `SideArrow_${side}`;
   return sprite;
 }
 

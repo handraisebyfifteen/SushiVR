@@ -29,6 +29,8 @@ export const stations = new Map<Kind, StationInfo>();
 const STORAGE_PREFIX = 'sushi-vr.station.v6.';
 /** A pinch this close to a movable dish picks it up (closer than a saku pick). */
 const DISH_PICK_DISTANCE = 0.06;
+/** ...once it has been kept up this long (s). */
+const DISH_HOLD_SECONDS = 0.6;
 
 /** True when a hand point is above the station surface, inside its zone. */
 export function overStation(point: Vector3, kind: Kind): boolean {
@@ -65,8 +67,8 @@ export class StationSystem extends createSystem({
     this.cleanupFuncs.push(onHandsChanged(() => this.replaceAll()));
   }
 
-  update(): void {
-    this.updateDish();
+  update(delta: number): void {
+    this.updateDish(delta);
     if (debug.enabled) this.probeReach();
     for (const entity of this.queries.stations.entities) {
       const object = entity.object3D;
@@ -87,15 +89,27 @@ export class StationSystem extends createSystem({
     }
   }
 
-  private updateDish(): void {
+  private updateDish(delta: number): void {
     if (!this.heldDish) {
       for (let i = 0; i < 2; i++) {
         const hand = hands.all[i];
-        if (!hand?.tracked || !hand.pinchStart || chef.hands[i].holding !== Held.None) continue;
+        let near = false;
+        if (!hand?.tracked || !hand.pinch || chef.hands[i].holding !== Held.None) {
+          this.dishPinch[i] = 0;
+          continue;
+        }
+        // Counted from a pinch that began at the dish, not one carried to it.
+        if (hand.pinchStart) this.dishPinch[i] = 0;
+        else if (this.dishPinch[i] >= 0) this.dishPinch[i] += delta;
         for (const entity of this.queries.stations.entities) {
           if (!entity.getValue(Station, 'movable') || !entity.object3D) continue;
           entity.object3D.getWorldPosition(this.tmp);
           if (hand.grasp.distanceTo(this.tmp) > DISH_PICK_DISTANCE) continue;
+          // Just dipped, the hand is on its way to the rice: it does not take the bowl along.
+          if (entity.getValue(Station, 'kind') === StationKind.Tezu && chef.hands[i].wet) continue;
+          near = true;
+          // Fingers dipped in the tezu close on its rim: only a pinch that stays moves the bowl (the owner, 2026-12-30: one touch is the tezu).
+          if (this.dishPinch[i] < DISH_HOLD_SECONDS) continue;
           this.heldDish = entity;
           this.heldSide = i;
           chef.hands[i].holding = Held.Dish;
@@ -105,6 +119,7 @@ export class StationSystem extends createSystem({
           }
           break;
         }
+        if (!near) this.dishPinch[i] = -1;
         if (this.heldDish) break;
       }
       return;
@@ -123,6 +138,8 @@ export class StationSystem extends createSystem({
   }
 
   private readonly tmp = new Vector3();
+  /** Seconds each hand has pinched a dish without lifting it (-1: its pinch is for something else). */
+  private readonly dishPinch = [0, 0];
   private readonly palmMask = [0, 0];
   private readonly tipMask = [0, 0];
 

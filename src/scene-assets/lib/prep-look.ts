@@ -36,19 +36,22 @@ export interface PrepEffect {
    * How the fish lies after the step (its turnable group): as built ('up':
    * belly +Z, head -X), rolled over on its length ('over': the other side up,
    * belly -Z), or turned over end over end ('endOver': the other side up,
-   * belly still +Z, head +X). The owner: a fish is worked belly toward the
-   * chef (the head cut too), so its turns are end over end.
+   * belly still +Z, head +X), or as built but turned about, end for end
+   * ('endUp': belly -Z, head +X). The owner: a fish is worked belly toward the
+   * chef (the head cut too), so its turns are end over end; to be filleted its
+   * neck lies at the knife hand, for both sides.
    */
-  lie?: 'up' | 'over' | 'endOver';
-  /** Done on the wash board at the sink (水洗い), not on the manaita. */
-  sink?: boolean;
+  lie?: 'up' | 'over' | 'endOver' | 'endUp';
+  /** Done at the back row (水洗い, おろし): on the fish's board on the work table, the wash in the sink; not on the manaita. */
+  back?: boolean;
 }
 
 /**
  * Root-local points and lines. Stage 4 adds:
- *  - scale: the scaler, held by a pinch, scraped over the fish until the
+ *  - scale: the knife (the deba) scraped over the fish until the
  *    scales (the named overlay part) are gone.
- *  - turn: the fish pinched at `at` and lifted a little; it rolls over.
+ *  - turn: the fish pinched (by the tail, or anywhere) and taken over to the
+ *    other side, or lifted a little; it rolls over.
  *  - rinse: a hand rubs the belly cavity at `at`, under the running tap.
  *  - pins: the tweezers, held by a pinch, pull each named pin bone out.
  * Then the hamaguri (off the range):
@@ -56,10 +59,16 @@ export interface PrepEffect {
  *  - brush: the tsume brush (src/tsume-system.ts) stroked over it.
  */
 export type PrepStep =
-  | ({ kind: 'cut'; axis: 'z' | 'x'; at: number; mid: number; len: number; low?: boolean; say: string } & PrepEffect)
+  /**
+   * `low`: a shave, the blade flat along the board. `bone`: the blade flat
+   * along the backbone, this high over the board, from the line's end on that
+   * side (root-local: 1 = +X) all the way to the other, in as many strokes as it takes.
+   */
+  | ({ kind: 'cut'; axis: 'z' | 'x'; at: number; mid: number; len: number; low?: boolean; bone?: { y: number; from: 1 | -1 }; say: string } & PrepEffect)
   | ({ kind: 'pull'; netaAt: Vector3; riceAt: Vector3; parts: string[]; say: string } & PrepEffect)
   | ({ kind: 'wipe'; say: string } & PrepEffect)
-  | ({ kind: 'scale'; part: string; say: string } & PrepEffect)
+  /** `rub`: how far the knife is stroked over it till the scales are off (m); a fish with many of them when left out. `shave`: they come off under the blade laid flat (すき取り: the flounder); scraped with its edge otherwise. */
+  | ({ kind: 'scale'; part: string; rub?: number; shave?: boolean; say: string } & PrepEffect)
   | ({ kind: 'turn'; at: Vector3; say: string } & PrepEffect)
   | ({ kind: 'rinse'; at: Vector3; say: string } & PrepEffect)
   | ({ kind: 'pins'; pins: string[]; say: string } & PrepEffect)
@@ -88,6 +97,8 @@ export interface PrepMaterialLook {
   boardAt?: [number, number];
   /** Where its scraps on the board are piled (board-local x, z), clear of its work. */
   pileAt?: [number, number];
+  /** A whole fish: where its root lies on its board on the work table (as boardAt: X to the chef's right, Z toward the chef). */
+  workAt?: [number, number];
   /** Where it is taken up (root-local x, z) when not its near end: the kohada's row by its middle, clear of the heads and guts at both ends. */
   takeAt?: [number, number];
   /** The group that rolls over when the fish is turned, and how thick the fish lies. */

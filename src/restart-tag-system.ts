@@ -2,6 +2,7 @@ import { CanvasTexture, createSystem, Group, Mesh, MeshBasicMaterial, PlaneGeome
 import { chef } from './game-state.js';
 import { sideSign } from './handedness.js';
 import { hands } from './hands.js';
+import { placeApi } from './place-system.js';
 import { playPress } from './sfx.js';
 import { restart } from './stage.js';
 import { stations } from './station-system.js';
@@ -25,11 +26,14 @@ const PAPER = '#F3EDDC';
 const LIT = '#FFE08A';
 const RED = '#A8322A';
 
-type TagRow = 'ask' | 'cancel' | 'yes';
-const LABELS: Record<TagRow, string> = { ask: 'Start again', cancel: 'Keep playing', yes: 'Yes, start again' };
-const CLOSED: readonly TagRow[] = ['ask'];
+type TagRow = 'fit' | 'look' | 'ask' | 'cancel' | 'yes';
+const LABELS: Record<TagRow, string> = { fit: 'Fit the bar to me', look: 'Look ahead…', ask: 'Start again', cancel: 'Keep playing', yes: 'Yes, start again' };
+const CLOSED: readonly TagRow[] = ['fit', 'ask'];
 /** "Keep playing" comes where the first pinch was, so a second pinch by mistake starts nothing. */
-const ASKING: readonly TagRow[] = ['cancel', 'yes'];
+const ASKING: readonly TagRow[] = ['yes', 'cancel'];
+/** The bar is about to be fitted to the player, who looks from the tag to the bar meanwhile. */
+const FITTING: readonly TagRow[] = ['look'];
+const FIT_SECONDS = 2;
 
 /** What the practice keys may ask of the tag. */
 export const restartTagApi = {
@@ -43,6 +47,8 @@ export const restartTagApi = {
  * to begin again. A pinch on it asks once more; "Yes" starts the same game
  * and stage from the beginning (src/stage.ts: the page loads again). Only an
  * empty hand pinches it. Choosing another game or stage stays on the phone.
+ * Its first line fits the bar to the player: where they stand or sit, which
+ * way they look and how high their eyes are (src/place-system.ts).
  */
 export class RestartTagSystem extends createSystem({}) {
   private tag!: Group;
@@ -95,7 +101,7 @@ export class RestartTagSystem extends createSystem({}) {
     this.tag.rotation.set(0, Math.atan2(-this.tag.position.x, -this.tag.position.z), 0);
     this.tag.updateMatrixWorld(true);
 
-    if (this.rows === ASKING && (this.askLeft -= delta) <= 0) this.rows = CLOSED;
+    if (this.rows !== CLOSED && (this.askLeft -= delta) <= 0) this.rows = CLOSED;
     this.hover = -1;
     for (let side = 0; side < 2; side++) {
       const over = this.rowUnder(side, false);
@@ -112,7 +118,15 @@ export class RestartTagSystem extends createSystem({}) {
   }
 
   private choose(row: TagRow): void {
+    if (row === 'look') return;
     playPress();
+    if (row === 'fit') {
+      this.rows = FITTING;
+      this.askLeft = FIT_SECONDS + 0.5;
+      placeApi.fit(FIT_SECONDS);
+      console.log('[Restart] fitting the bar to the player');
+      return;
+    }
     if (row === 'yes') {
       console.log('[Restart] starting again');
       restart();

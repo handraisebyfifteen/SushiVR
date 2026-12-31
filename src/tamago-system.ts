@@ -84,6 +84,8 @@ const SIDES: readonly Side[] = [0, 1];
  * lid's back edge just clear of the hangiri's rim (r 0.17 at WORKTABLE_X - 0.145, BACK_ROW_Z + 0.345).
  */
 const LID_COOL = new Vector3(WORKTABLE_X - 0.09, SINK_TOP, BACK_ROW_Z + 0.087);
+/** There while a whole fish's board lies on the table's front. */
+const LID_COOL_BEHIND_Z = BACK_ROW_Z + 0.41;
 /** A pinch this close takes the lid (by its bar), the oil pot (by its knob), the cooled tamago. */
 const LID_PICK = 0.09;
 const OIL_PICK = 0.09;
@@ -199,6 +201,8 @@ export class TamagoSystem extends createSystem({
   private readonly eggOnLid = new Quaternion();
   private readonly pressArmed = [false, false];
   private outT = 0;
+  /** Where the lid cools this time. */
+  private readonly cool = LID_COOL.clone();
   private coolT = 0;
   /** The oil: its pot (a copy carried from the shelf; the shelf's own hides meanwhile), its film in the pan, the pan's heat (0 cold .. 1 hot). */
   private oilPot!: Group;
@@ -625,6 +629,7 @@ export class TamagoSystem extends createSystem({
   private turnOut(): void {
     this.state = 'turningOut';
     this.outT = 0;
+    this.cool.z = prep.workBoardOut ? LID_COOL_BEHIND_Z : LID_COOL.z;
     this.outFrom.copy(this.lid.position);
     this.lid.attach(this.egg.egg);
     this.eggOnLid.copy(this.egg.egg.quaternion);
@@ -644,7 +649,7 @@ export class TamagoSystem extends createSystem({
       this.lid.quaternion.identity();
     } else if (s === 'cooling' || s === 'held' || (s === 'cased' && !this.wiped)) {
       // Upside down, resting on its bar; the tamago on the board's underside.
-      this.lid.position.set(LID_COOL.x, LID_COOL.y + LID_GRIP_Y, LID_COOL.z);
+      this.lid.position.set(this.cool.x, this.cool.y + LID_GRIP_Y, this.cool.z);
       this.lid.quaternion.copy(FLIP_X);
     } else {
       this.lid.position.copy(this.lidHook);
@@ -1125,7 +1130,7 @@ export class TamagoSystem extends createSystem({
       this.outT += delta;
       const t = Math.min(1, this.outT / OUT_SECONDS);
       const k = t * t * (3 - 2 * t);
-      this.lid.position.lerpVectors(this.outFrom, this.tmp.set(LID_COOL.x, LID_COOL.y + LID_GRIP_Y, LID_COOL.z), k);
+      this.lid.position.lerpVectors(this.outFrom, this.tmp.set(this.cool.x, this.cool.y + LID_GRIP_Y, this.cool.z), k);
       this.lid.position.y += Math.sin(Math.PI * t) * 0.12;
       this.lid.quaternion.identity().slerp(FLIP_X, k);
       if (t >= 1) {
@@ -1174,7 +1179,7 @@ export class TamagoSystem extends createSystem({
     this.label.visible = !!text && display.status;
     if (!this.label.visible) return;
     if (mixing) this.label.position.copy(this.suri.bowl.position).add(this.tmp2.set(0, 0.3, -0.04));
-    else if (this.state === 'cooling') this.label.position.copy(LID_COOL).add(this.tmp2.set(0, 0.22, 0.04));
+    else if (this.state === 'cooling') this.label.position.copy(this.cool).add(this.tmp2.set(0, 0.22, 0.04));
     else this.label.position.copy(this.pan.position).add(this.tmp2.set(0, 0.2, 0.06));
   }
 
@@ -1202,6 +1207,7 @@ export class TamagoSystem extends createSystem({
     tamago.sticksHeld = this.sticksHand !== null;
     tamago.jarHeld = this.jarHand !== null;
     tamago.bowlHeld = this.bowlHand !== null;
+    tamago.bowlOut = this.suri.bowl.visible && !this.stored;
     tamago.oilHeld = this.oilHand !== null;
     tamago.lidHeld = this.lidHand !== null;
     tamago.flipSticksHeld = this.flipSticksHand !== null;

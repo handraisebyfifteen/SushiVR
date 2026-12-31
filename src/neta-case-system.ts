@@ -9,9 +9,9 @@ import {
   Vector3,
 } from '@iwsdk/core';
 import { display } from './display-settings.js';
-import { COLOR_READY, COLOR_WARN, glowObject } from './feedback.js';
+import { COLOR_READY, glowObject } from './feedback.js';
 import { caseLabel, fishOrder } from './fish-order.js';
-import { caseStock, chef, type HeldKind, service } from './game-state.js';
+import { caseStock, chef, type HeldKind, noriTurn, service } from './game-state.js';
 import { onHandsChanged, placeHome, rememberAuthored } from './handedness.js';
 import { hands } from './hands.js';
 import { heldOut } from './pointing.js';
@@ -25,7 +25,7 @@ import {
 } from './layout.js';
 import { NETA, type NetaId } from './menu.js';
 import { sakuRemaining } from './scene-assets/lib/neta-look.js';
-import { stations } from './station-system.js';
+import { overStation, stations } from './station-system.js';
 import { CaseItem, Held, StationKind } from './sushi-components.js';
 import { makeOrderCard, redrawOrderCard } from './order-card.js';
 import { makeTextSprite, setSpriteText } from './text-sprites.js';
@@ -64,7 +64,7 @@ const TICKET_Y = NETA_CASE_HEIGHT * 0.6;
 const N = NETA_DOOR_COUNT;
 /** Block items that are sliced (they shorten); the rest show one instance per piece. */
 const BLOCK_PREP = 'saku';
-/** Whether the rice hand's items are in use yet: uni and roe with gunkan, the fillings with rolls. */
+/** Whether these items are in use yet: uni and roe with gunkan, the fillings with rolls. */
 function itemLive(prep: string): boolean {
   if (prep === 'scoop') return ENABLED_KINDS.includes('gunkan');
   if (prep === 'filling') return ENABLED_KINDS.includes('maki');
@@ -106,10 +106,8 @@ export const caseDoors = {
 export const caseApi = {
   /** Per hand (0 left, 1 right): the case item its pinch would take, or null. */
   hovered: [null, null] as [Entity | null, Entity | null],
-  /** Per hand: true when that hand may take the hovered item (its door is open and it is that hand's kind of item). */
+  /** Per hand: true when that hand may take the hovered item (its door is open). */
   ready: [false, false],
-  /** Per hand: the hovered item belongs to the other hand. */
-  wrongHand: [false, false],
   neta(entity: Entity): NetaId {
     return entity.getValue(CaseItem, 'neta') as NetaId;
   },
@@ -128,11 +126,8 @@ export const caseApi = {
   restockAll: (): void => undefined,
   /** What a pinch by this hand takes: the item that glowed just before the fingers closed. */
   chosen: (_side: number): Entity | null => null,
-  /** Whether this hand may take that item now. */
-  check(side: number, item: Entity): 'ok' | 'wrongHand' | 'shut' {
-    const def = NETA[this.neta(item)];
-    const mine = def.hand === 'neta' ? side === chef.netaSide : side === chef.riceSide;
-    if (!mine) return 'wrongHand';
+  /** Whether that item can be taken now, by either hand (the owner, 2026-12-30). */
+  check(item: Entity): 'ok' | 'shut' {
     item.object3D!.getWorldPosition(tmp2);
     return caseDoors.isOpenAt(tmp2) ? 'ok' : 'shut';
   },
@@ -176,8 +171,8 @@ interface Visual {
  * of the case) the hand that came second waits.
  *
  * Choosing: the item nearest the pinch point along the case glows white
- * with its name above it, or amber when it is the other hand's (the left
- * hand takes the neta, the right hand the uni, roe and roll fillings).
+ * with its name above it. Either hand takes anything: whichever is nearer
+ * (the owner, 2026-12-30).
  *
  * Stock: a saku is as long as the slices it has left, a tray shows the
  * pieces left; at zero the item is gone (sold out).
@@ -345,7 +340,9 @@ export class NetaCaseSystem extends createSystem({
     let slot = -1;
     let hovered: Entity | null = null;
     // A hand held out pointing (at the noren, the customer, the phone) passes over the case: it is not reaching in.
-    if (hand?.tracked && !chef.facingBack && canOpenWith(holding) && !heldOut(hand, this.headAt)) {
+    // The nori tin stands before the case: in the nori's turn a hand at the tin opens no door.
+    const atTin = !!hand && side === chef.netaSide && noriTurn() && overStation(hand.grasp, StationKind.NoriBox);
+    if (hand?.tracked && !chef.facingBack && !atTin && canOpenWith(holding) && !heldOut(hand, this.headAt)) {
       this.local.copy(hand.grasp);
       caseDoors.object!.worldToLocal(this.local);
       const doorZ = this.doors[0].position.z;
@@ -442,25 +439,18 @@ export class NetaCaseSystem extends createSystem({
   private updateChoice(side: number): void {
     const item = caseApi.hovered[side];
     const ordering = fishOrder.ordering;
-    let mine = false;
-    if (item) {
-      const def = NETA[caseApi.neta(item)];
-      // Ordering, either hand points out anything.
-      mine = ordering || (def.hand === 'neta' ? side === chef.netaSide : side === chef.riceSide);
-      item.object3D!.getWorldPosition(this.itemPos);
-    }
-    caseApi.wrongHand[side] = !!item && !mine;
-    caseApi.ready[side] = !!item && mine && !ordering && caseDoors.isOpenAt(this.itemPos);
+    if (item) item.object3D!.getWorldPosition(this.itemPos);
+    caseApi.ready[side] = !!item && !ordering && caseDoors.isOpenAt(this.itemPos);
     const tag = this.tags[side];
     const version = ordering ? fishOrder.version : -1;
     if (item !== this.glowed[side] || version !== this.tagVersion[side]) {
       const old = this.glowed[side];
       if (old?.object3D && old !== this.glowed[1 - side]) glowObject(old.object3D, null);
       if (item?.object3D) {
-        glowObject(item.object3D, mine ? COLOR_READY : COLOR_WARN);
+        glowObject(item.object3D, COLOR_READY);
         const neta = caseApi.neta(item);
         const text = ordering ? caseLabel(neta, caseApi.stock(item), true) : NETA[neta].name;
-        setSpriteText(tag, text, { color: mine ? '#ffffff' : '#F2B134' });
+        setSpriteText(tag, text, { color: '#ffffff' });
         // Ordering, the tag carries the stock and the order: wider.
         const w = ordering ? TAG_WIDTH_ORDERING : TAG_WIDTH;
         tag.scale.set(w, w / 4, 1);
@@ -503,8 +493,7 @@ export class NetaCaseSystem extends createSystem({
       const clone = hovered ? this.zoomClones.get(hovered) : undefined;
       if (clone?.parent === this.zoom && hovered) {
         clone.position.y = ZOOM_LIFT;
-        const mine = NETA[caseApi.neta(hovered)].hand === 'neta' ? !!caseApi.hovered[chef.netaSide] : !!caseApi.hovered[chef.riceSide];
-        glowObject(clone, mine ? COLOR_READY : COLOR_WARN);
+        glowObject(clone, COLOR_READY);
       }
       this.zoomHover = hovered;
     }

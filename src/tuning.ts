@@ -33,13 +33,20 @@ export const BOARD_DRY_SECONDS = 10;
 export const SQUID_PULL_DISTANCE = 0.08;
 /** Slices a saku loses for each prep cut below Excellent (a crooked cut wastes flesh). */
 export const PREP_YIELD_LOSS: Record<Grade, number> = { Excellent: 0, Good: 1, Poor: 2, Bad: 3 };
-// --- stage 4: whole fish, washed at the sink (水洗い), then filleted on the board ---
-/** Scaler travel over one side of a fish (scraped tail to head, again and again) to clear its scales. */
+// --- stage 4: whole fish, cleaned and filleted on their board beside the sink, skinned at the bar ---
+/** The knife's travel over one side of a fish (scraped tail to head, again and again) to clear its scales. */
 export const SCALE_RUB = 0.7;
-/** Rubbing the belly cavity under the tap to wash it clean. */
-export const RINSE_RUB = 0.45;
-/** How high the fish is lifted to turn it over. */
+/** After a cut the blade counts as laid to the next line only this much later: the fist's way back from the one cut must not make the next. */
+export const CUT_BETWEEN_SECONDS = 0.8;
+/** The fish under the tap is clean once the palm brush has been on it, or in the water, this long; how near the water, and how high over the fish, still counts. */
+export const RINSE_FISH_SECONDS = 1;
+export const RINSE_REACH = 0.1;
+export const RINSE_ABOVE = 0.16;
+/** A hand at the fish this long with the tap shut is told that no water runs. */
+export const RINSE_DRY_SECONDS = 1;
+/** The pinched fish turns over once it is lifted this high, or taken this far to the side (the owner, 2026-12-31: by the tail, from one side to the other). */
 export const TURN_LIFT = 0.05;
+export const TURN_SWING = 0.12;
 /** The tweezers' tip this close to a pin bone grips it; lifted this far, the bone comes out. */
 export const PIN_GRIP = 0.025;
 export const PIN_PULL = 0.02;
@@ -265,6 +272,17 @@ export const BOARD_DIRT_PER_NIGIRI = 0.35;
  */
 export const WASH_HANDS_SECONDS = 3;
 export const WASH_KEEP_SECONDS = 1.5;
+/**
+ * The soap pump (src/soap-system.ts): the right palm or a fingertip this
+ * near the head's middle (m, seen from above) presses it by its way down.
+ * The head's stroke, and how far over the head a hand already touches it (a
+ * tracked hand reads a little high or low).
+ */
+export const SOAP_PRESS_RADIUS = 0.07;
+export const SOAP_PUMP_STROKE = 0.02;
+export const SOAP_PRESS_SLACK = 0.015;
+/** The left hand catches the soap this near the nozzle (m, seen from above). */
+export const SOAP_CATCH_RADIUS = 0.1;
 /** One hand holding the towel this long (s) dries both. */
 export const DRY_HANDS_SECONDS = 1;
 export const RUB_WASH_CLOTH = 0.4;
@@ -278,6 +296,24 @@ export const RUB_WIPE_KNIFE = 0.08;
 // --- cutting ---
 /** Knife travel toward the chef, over the guide, that completes a cut. */
 export const CUT_STROKE = 0.1;
+/** For a slice of a saku, toward the chest (along its slanted line, that is the same 10 cm). */
+export const SLICE_STROKE = 0.07;
+/** The blade this near the line (m, sideways) and this low over the saku settles onto it, and leaves it again from the wider ones: the line guides it, not the hand's tremble. Wide, as its handle's end comes in front of the neta hand and the knife hand keeps to its own side of it. */
+export const CUT_LINE_NEAR = 0.11;
+export const CUT_LINE_LEAVE = 0.17;
+/** On the line the knife turns up to this far (degrees) from it, toward a hand that holds it from beside the line. */
+export const KNIFE_SWING_DEG = 25;
+export const CUT_LINE_LOW = 0.14;
+export const CUT_LINE_HIGH = 0.19;
+/**
+ * While a saku or a roll waits to be cut, the knife points this much the way of the cut, whichever way the
+ * wrist swings: on the Quest (2026-12-30) the hand round the handle swung 15-20 degrees to and fro, and the long blade with it.
+ */
+export const KNIFE_AIM = 0.7;
+/** Settling onto the line and leaving it takes this long. */
+export const CUT_LINE_SECONDS = 0.15;
+/** The neta hand resting on the saku may go unseen, or lift, for this long: the other hand hides it as it cuts. */
+export const CUT_REST_SECONDS = 1;
 /** Seconds after cutting during which a slice keeps full freshness, and when it reaches zero. */
 export const FRESH_SECONDS = 90;
 export const STALE_SECONDS = 240;
@@ -301,8 +337,15 @@ export const FLIP_WINDOW_SECONDS = 0.5;
  * whatever way (fist or pinch). Provisional: to be set on the Quest.
  */
 export const COVER_DISTANCE = 0.13;
-export const PRESS_RISE = 0.3;
-export const PRESS_MIN = 0.45;
+export const PRESS_RISE = 0.25;
+export const PRESS_MIN = 0.38;
+/** After a touch the hand loosens this much (or opens to PRESS_LOOSE) before it can touch again: one press had counted as two on the Quest (2026-12-30). */
+export const PRESS_EASE = 0.2;
+export const PRESS_LOOSE = 0.3;
+/** In a touch by a pinch the curl (or the other way round) counts as closing along with it only if it goes on by this much. */
+export const PRESS_ALONG = 0.15;
+/** What the hand turns this soon after a touch is the touch, not yet the roll-over or the half turn. */
+export const SETTLE_SECONDS = 0.3;
 /**
  * Flip by the covering hand: having pressed, it changes its angle by this much
  * (degrees, any way), and the piece rolls along with it from FLIP_START_DEG on.
@@ -312,12 +355,32 @@ export const PRESS_MIN = 0.45;
 export const FLIP_ROLL_DEG = 20;
 export const FLIP_START_DEG = 6;
 /**
+ * The press before it may be too light to be read (on the Quest, 2026-12-30, the fingertips closed by just under half):
+ * the rice on the neta and the covering hand swung round this far (any way; the recorded rolls went round by 70), the
+ * press and the roll-over are both taken as done. Counted once the hand has lain on the piece for COVER_SETTLE_SECONDS.
+ */
+export const FLIP_SWING_DEG = 45;
+export const COVER_SETTLE_SECONDS = 0.5;
+/**
  * Taking rice (the owner, 2026-12-23): the index, middle and ring fingers hook
  * in the tub. Judged by how much more they bend (degrees, both outer joints)
  * than at their straightest since the hand went in, as the back of the hand
  * hides the fingertips from the headset. Provisional: to be set on the Quest.
  */
-export const RICE_HOOK_DEG = 35;
+export const RICE_HOOK_DEG = 30;
+/** Or the whole hand scoops down in the tub, like a digger's bucket (the owner, 2026-12-30): it turns by this much from how it went in. Provisional. */
+export const RICE_SCOOP_DEG = 30;
+/** The tezu: the index and middle fingertips in its bowl, this far from its middle (the rim is 0.06 out) and no higher over its rim: the rest is the headset's error. */
+export const TEZU_RADIUS = 0.075;
+export const TEZU_OVER_RIM = 0.02;
+/**
+ * Rice goes back into the ohitsu when its hand opens over it: by this much less
+ * bend than at its most since it came back there, for this long. A hand that
+ * comes open already gives it back down in the tub (RICE_OPEN_DEG at most, for TUB_STAY_SECONDS). Provisional.
+ */
+export const RICE_BACK_DEG = 25;
+export const RICE_BACK_SECONDS = 0.1;
+export const RICE_OPEN_DEG = 20;
 /** A dry hand is told of the tezu only if its palm was below this height (m; the rice lies at 0.60) for this long: not one passing by. */
 export const TUB_REACH_Y = 0.74;
 export const TUB_STAY_SECONDS = 0.25;
@@ -327,14 +390,24 @@ export const KNIFE_HOOK_DEG = 35;
 export const KNIFE_OPEN_SHARE = 0.4;
 /** A squeeze counts toward that bend only up to this many degrees over the straightest, so that easing off after a hard one keeps the knife. */
 export const KNIFE_SQUEEZE_CAP_DEG = 52;
-/** The fingers must read open for this long: one bad reading does not put the knife down. */
-export const KNIFE_OPEN_SECONDS = 0.1;
+/** The fingers must read open for this long: a bad reading or two does not put the knife down (on the Quest, 2026-12-31, 0.1 s dropped it now and then). */
+export const KNIFE_OPEN_SECONDS = 0.2;
+/** On the cut line the fingers must stay open this long, and the hand may go unseen this long, before the knife is put down. */
+export const KNIFE_CUT_OPEN_SECONDS = 0.4;
+export const KNIFE_LOST_SECONDS = 0.6;
+/** Chosen with a pinch, the knife waits this long after it for the fist that holds it (on the Quest, 2026-12-30, 0.6 s passed between them). */
+export const KNIFE_CLOSE_SECONDS = 0.8;
 /** The straightest bend taken for granted when the hand closed on the knife without being read open beside it. */
 export const KNIFE_OPEN_DEG = 20;
-/** Turn: how far the pinched piece is turned clockwise (degrees, by the hand or between the fingers) to spin it half round. */
-export const ROTATE_DEG = 45;
-/** The pinch may slip (or the hand leave the piece) for this long without losing the turn so far. */
-export const ROTATE_GRACE_SECONDS = 0.4;
+/** Turn: how far the piece is turned clockwise (degrees, by the hand or between the fingers) to spin it half round. */
+export const ROTATE_DEG = 25;
+/** With the second press not read, one swing outward by this much is the press and the turn. */
+export const ROTATE_SWING_DEG = 50;
+/** That swing ends at least this far past where the hand first lay: less is only the hand coming back from the roll-over. */
+export const ROTATE_BEYOND_DEG = 10;
+/** Swung back by more than this, the hand is on its way to another swing, which adds to the turn so far. */
+export const RATCHET_BACK_DEG = 8;
+/** A piece left on the geta without the tsume it wants goes with a fist held over it this long. */
 export const SERVE_HOLD_SECONDS = 1.0;
 
 // --- rolls (hosomaki) ---
@@ -352,9 +425,8 @@ export const JUDGE_EXCELLENT_MS = 150;
 export const JUDGE_GOOD_MS = 300;
 export const JUDGE_POOR_MS = 450;
 
-// --- orientation and hospitality ---
-export const ORIENTATION_TOLERANCE_DEG = 20;
-/** Diagonal (degrees of yaw) for a right-handed customer; mirrored for left-handed. */
+// --- the geta ---
+/** How a piece lies on it for a right-handed customer (degrees of yaw); mirrored for a left-handed one. */
 export const DIAGONAL_DEG = 45;
 
 // --- turning around (in the headset, the chef just turns round on the stool) ---
@@ -365,14 +437,22 @@ export const FACING_FRONT_DEG = 60;
 // --- master (the guide who shows the basic process) ---
 /** Seconds without progress before the master says the next step. */
 export const MASTER_HINT_IDLE_SECONDS = 8;
-/** Shorter wait before the very first hint of a session. */
+/** Shorter wait on a step not done yet since the start (on the Quest the player stood 8 s with the neta on the palm, and turned away in the prep before a word came). */
 export const MASTER_FIRST_HINT_SECONDS = 3;
 /** Further seconds without progress before the ghost hands show the motion. */
 export const MASTER_DEMO_DELAY_SECONDS = 6;
 /** Seconds a word stays above the station. */
 export const MASTER_WORD_SECONDS = 3;
+/** In the morning prep (the work is all round the chef, and new): what a prep stage asks for shows this long, this long after coming into VR. */
+export const MASTER_GOAL_SECONDS = 6;
+export const MASTER_GOAL_AFTER_SECONDS = 2;
+/** ...and a word this far (degrees, across or up and down) off the middle of the view is brought before the eyes; back at its place once within the second. */
+export const MASTER_WORD_OUT_DEG = 40;
+export const MASTER_WORD_IN_DEG = 30;
 /** Successes after which the master stays quiet about a step. */
 export const MASTER_LEARNED_COUNT = 3;
+/** The cut and the shaping are shown right away, word and see-through hands together, till learned (the owner, 2026-12-30: one touch and the next were hard to tell apart). */
+export const MASTER_AT_ONCE_SECONDS = 0.35;
 
 /**
  * The knife's edge (包丁研ぎ): how much each cut wears it (1 = freshly

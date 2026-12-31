@@ -149,7 +149,8 @@ export class OfficeSystem extends createSystem({}) {
   private enabled(t: Target): boolean {
     // The office corner is worked from the stool (from the back row a point at the board could line up with it).
     if (chef.at !== 'seat') return false;
-    if (t === 'phone') return phoneApi.ready();
+    // With its card open the phone has nothing more to be pointed at for: the card's own last line hangs up (a second pinch at the phone used to shut a card not yet seen).
+    if (t === 'phone') return phoneApi.ready() && !phoneApi.book;
     return chef.open && !!this.urn && tea.wanted && tea.cup === 'none' && !staff.partTimer;
   }
 

@@ -2,7 +2,7 @@ import { createSystem, type Material, type Object3D, Quaternion, Vector3 } from 
 import { coach } from './coach.js';
 import { nakagoApi } from './prep-api.js';
 import { COLOR_DONE, COLOR_WARN, feedback } from './feedback.js';
-import { chef, day, nakago, prep, prepCleaned, prepReady, type Side, staff, tap } from './game-state.js';
+import { chef, day, nakago, prep, prepCleaned, prepReady, type Side, staff, tap, usesNori } from './game-state.js';
 import { hands, RubTracker } from './hands.js';
 import { BACK_ROW_Z, MANAITA_DEPTH, MANAITA_THICKNESS, MANAITA_WIDTH, SINK_TOP } from './layout.js';
 import { GAZE_CONE_DEG, gazeOff, GazePinch } from './gaze.js';
@@ -34,6 +34,8 @@ const NORI_LID_OPEN = 1.9;
  */
 let wasabiCovered: boolean | null = null;
 /** Things that stand on the manaita and sink to the counter while it is away. */
+/** Stood to drain, the board leans back this far from lying flat (radians). */
+const LEAN = 1.42;
 const ON_BOARD = [StationKind.NoriBox, StationKind.Wasabi, StationKind.Tezu, StationKind.Makisu, StationKind.PaperBox] as const;
 
 /**
@@ -105,6 +107,7 @@ export class OpeningSystem extends createSystem({}) {
     if (prepCleaned() && !this.washAsked) {
       // Fish on the hands, the board scrubbed: a wash with soap before opening.
       this.washAsked = true;
+      chef.soapDue = true;
       for (const h of chef.hands) h.needsWash = true;
       console.log('[Opening] cleaned up: wash your hands, then hang the noren');
     }
@@ -145,7 +148,7 @@ export class OpeningSystem extends createSystem({}) {
     this.lid.rotation.z = this.lidAngle;
   }
 
-  /** The nori tin's lid: raised back while a hand is near the tin, shut again to keep the nori dry. */
+  /** The nori tin's lid: raised back while a hand is near the tin and the order wants nori, shut again to keep the nori dry. */
   private updateNoriLid(delta: number): void {
     const tin = stations.get(StationKind.NoriBox);
     if (!tin) return;
@@ -153,7 +156,7 @@ export class OpeningSystem extends createSystem({}) {
     if (!this.noriLid) return;
     let near = false;
     for (const hand of hands.all) {
-      if (!hand.tracked) continue;
+      if (!hand.tracked || !usesNori()) continue;
       const dx = hand.grasp.x - tin.pos.x;
       const dz = hand.grasp.z - tin.pos.z;
       const dy = hand.grasp.y - tin.pos.y;
@@ -168,6 +171,7 @@ export class OpeningSystem extends createSystem({}) {
   // ---- washing the board -----------------------------------------------------------
 
   private updateBoard(delta: number): void {
+    tap.clearOfBoard = this.boardState === 'leaning';
     const info = stations.get(StationKind.CuttingBoard);
     if (!this.board && info?.entity.object3D) {
       this.board = info.entity.object3D;
@@ -249,8 +253,9 @@ export class OpeningSystem extends createSystem({}) {
   private lean(board: Object3D): void {
     const sink = stations.get(StationKind.Sink);
     const x = sink ? sink.pos.x : 0;
-    board.position.set(x, SINK_TOP + 0.02 + MANAITA_DEPTH * 0.48, BACK_ROW_Z + 0.47);
-    board.rotation.set(-1.32, 0, 0);
+    // Its foot behind the basin, its back clear of the tap's arm, which is swung aside along the wall meanwhile (src/tap-system.ts).
+    board.position.set(x, SINK_TOP + (MANAITA_DEPTH / 2) * Math.sin(LEAN), BACK_ROW_Z + 0.405 + (MANAITA_DEPTH / 2) * Math.cos(LEAN));
+    board.rotation.set(-LEAN, 0, 0);
     this.boardState = 'leaning';
     if (!this.leanedOnce) this.dryLeft = BOARD_DRY_SECONDS;
     this.leanedOnce = true;

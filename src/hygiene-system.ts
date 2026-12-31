@@ -2,10 +2,10 @@ import { Color, createSystem, type Entity, Mesh, MeshBasicMaterial, RingGeometry
 import { coach } from './coach.js';
 import { knifeApi } from './cutting-system.js';
 import { COLOR_DONE, COLOR_WARN, feedback } from './feedback.js';
-import { progress } from './game-state.js';
-import { chef, prep, prepCleaned, type Side, tap } from './game-state.js';
+import { chef, day, prep, prepCleaned, progress, type Side, tap } from './game-state.js';
 import { onHandsChanged } from './handedness.js';
 import { hands, RubTracker } from './hands.js';
+import { stage } from './stage.js';
 import { overStation, stations } from './station-system.js';
 import { Bar, Chef, Held, StationKind } from './sushi-components.js';
 import { TurnSystem } from './turn-system.js';
@@ -19,8 +19,13 @@ import {
 } from './tuning.js';
 
 import { seg } from './scene-assets/lib/detail.js';
+/** For the soap (src/soap-system.ts): the rinsing starts over. */
+export const washApi = { restart: (): void => undefined };
+
 /** Hands under the water this long without soap, at the opening: the soap is asked for. */
 const NEED_SOAP_SECONDS = 0.5;
+/** Both hands over the sink this long for a wash, the tap shut, before it counts as washing with no water: they come over it on the way from the soap to the lever. */
+const NO_WATER_SECONDS = 1.5;
 const COLOR_UNWASHED = new Color('#8C8C8C');
 const COLOR_TOWEL = new Color('#F2D35B');
 const COLOR_WET = new Color('#5FB8FF');
@@ -31,11 +36,13 @@ const HAND_FIELDS = [
 
 /**
  * Hand and board hygiene.
- *  - Opening: soap, then open the tap and hold both hands under it for a few seconds
+ *  - Before the work and after it (the start, the end of the prep, the end of
+ *    the day): soap (src/soap-system.ts), then open the tap and hold both hands under it for a few seconds
  *    (side by side: no rubbing, a headset loses hands that cover each
  *    other), then take the towel at the sink's front edge with one hand, a
  *    pinch or a fist, to dry both. Service starts when the hands are dry.
- *  - During service: water only (soap now taints the food), towel after.
+ *  - While working, in the prep and in service: water only (in service soap
+ *    taints the food), towel after.
  *  - Dirt builds up with every piece; at 1.0 the hand needs washing.
  *  - The wet cloth wipes the board clean (the cloth gets dirty) and is
  *    washed in the sink, which washes the hands along with it.
@@ -44,6 +51,10 @@ const HAND_FIELDS = [
  */
 export class HygieneSystem extends createSystem({}) {
   private chefEntity!: Entity;
+  /** The wash after the day's work has been asked for. */
+  private endWashAsked = false;
+  /** Seconds both hands have waited over the sink with the tap shut, a wash due. */
+  private noWater = 0;
   private handRings!: [Mesh<RingGeometry, MeshBasicMaterial>, Mesh<RingGeometry, MeshBasicMaterial>];
   /** Seconds each hand has been under the water this visit. */
   private readonly washTime = [0, 0];
@@ -67,6 +78,10 @@ export class HygieneSystem extends createSystem({}) {
   rubProgress = 0;
 
   init(): void {
+    washApi.restart = () => {
+      this.washTime[0] = this.washTime[1] = 0;
+      this.washArmed = true;
+    };
     // The cloth crosses over with the chef's hands (src/handedness.ts): its home is taken again.
     this.cleanupFuncs.push(onHandsChanged(() => (this.clothHomeSet = false)));
     this.chefEntity = this.world.createTransformEntity();
@@ -95,27 +110,6 @@ export class HygieneSystem extends createSystem({}) {
       this.clothHomeSet = true;
     }
 
-    // --- soap: a pinch or fist on the pump ---
-    for (let i = 0; i < 2; i++) {
-      const hand = hands.all[i];
-      if (!hand.tracked || chef.hands[i].holding !== Held.None) continue;
-      // A pinch on the pump leaves the palm short of it: the fingertips count too.
-      const onPump = overStation(hand.palm, StationKind.Soap) || overStation(hand.pinchPoint(this.tmp), StationKind.Soap);
-      if ((hand.pinchStart || hand.fistStart) && onPump) {
-        chef.soaped = true;
-        if (chef.open) {
-          chef.soapDuringService = true;
-          feedback.flash(StationKind.Soap, COLOR_WARN);
-          coach.mistake('soapInService', StationKind.Soap);
-          console.log('[Hygiene] soap during service: the food will smell of it');
-        } else {
-          feedback.flash(StationKind.Soap, COLOR_DONE);
-          coach.done('soap');
-          console.log('[Hygiene] soap on');
-        }
-      }
-    }
-
     this.updateWash(delta);
 
     // --- wet cloth: pick up, wipe the board, wash it in the sink ---
@@ -136,10 +130,20 @@ export class HygieneSystem extends createSystem({}) {
 
     this.updateTowel(delta);
 
+    if (day.closed && !this.endWashAsked) {
+      this.endWashAsked = true;
+      // The day's work is over: a last wash with soap. A stage ends with its result (the next one starts with a wash).
+      if (!stage.on && !stage.prep) {
+        chef.soapDue = true;
+        for (const h of chef.hands) h.needsWash = true;
+        console.log('[Hygiene] the work is over: wash the hands with soap');
+      }
+    }
+
     // --- hints ---
     if (chef.hands[0].needsWash || chef.hands[1].needsWash || chef.clothDirty) {
       feedback.hints.add(StationKind.Sink);
-      if (!chef.open && !chef.soaped) feedback.hints.add(StationKind.Soap);
+      if (chef.soapDue && !chef.soaped) feedback.hints.add(StationKind.Soap);
     }
     if (chef.hands[0].needsTowel || chef.hands[1].needsTowel) feedback.hints.add(StationKind.Towel);
     if (chef.boardDirt >= 1) feedback.hints.add(StationKind.WetCloth);
@@ -157,6 +161,7 @@ export class HygieneSystem extends createSystem({}) {
       h.wet = false;
     }
     chef.soaped = false;
+    chef.soapDue = false;
     console.log('[Hygiene] hands washed');
   }
 
@@ -167,9 +172,11 @@ export class HygieneSystem extends createSystem({}) {
    */
   private updateWash(delta: number): void {
     const [a, b] = chef.hands;
-    // Not while a whole fish lies on the wash board over the basin (the hands are working on it),
-    // nor again while the washed hands wait for the towel.
-    const free = a.holding === Held.None && b.holding === Held.None && !prep.washBusy;
+    // Not while a whole fish is washed in the basin (the hands are working on it),
+    // nor again while the washed hands wait for the towel. In the prep only a wash that is due counts: hands over the
+    // sink are at other work there, or only pointing (the owner, 2027-01-01: no judging but when washing the hands).
+    const due = a.needsWash || b.needsWash;
+    const free = a.holding === Held.None && b.holding === Held.None && !prep.washBusy && (due || !prep.active);
     const waiting = chef.hands.every((h) => h.needsTowel && !h.needsWash && h.dirt === 0);
     let anyOver = false;
     let anySeen = false;
@@ -180,6 +187,8 @@ export class HygieneSystem extends createSystem({}) {
       if (hand.tracked) anySeen = true;
     }
     this.awayTime = anyOver && free ? 0 : this.awayTime + delta;
+    const over = !tap.on && due && (!chef.soapDue || chef.soaped) && hands.all.every((h) => overStation(h.palm, StationKind.Sink));
+    this.noWater = over ? this.noWater + delta : 0;
     if (!free || this.awayTime >= WASH_KEEP_SECONDS) {
       this.washTime[0] = this.washTime[1] = 0;
       this.washArmed = true;
@@ -187,8 +196,8 @@ export class HygieneSystem extends createSystem({}) {
     }
     if (!this.washArmed || waiting) return;
     if (!tap.on) {
-      // No water: noted once both hands are there (one of them may be on its way to the lever).
-      if (hands.all.every((h) => overStation(h.palm, StationKind.Sink))) tap.wash();
+      // No water: noted once both hands stay there for a wash, its soap on them.
+      if (this.noWater >= NO_WATER_SECONDS) tap.wash();
       // What was washed so far waits, its gauge still shown.
       const held = (this.washTime[0] + this.washTime[1]) / (2 * WASH_HANDS_SECONDS);
       if (held > 0) feedback.progress(StationKind.Sink, held);
@@ -201,12 +210,12 @@ export class HygieneSystem extends createSystem({}) {
       }
     }
     const [l, r] = this.washTime;
-    if (!chef.open && !chef.soaped) {
-      // The opening wash needs soap first: said soon, not after the whole wash.
+    if (chef.soapDue && !chef.soaped) {
+      // This wash needs soap first: said soon, not after the whole wash.
       if (Math.min(l, r) < NEED_SOAP_SECONDS) return;
       feedback.flash(StationKind.Soap, COLOR_WARN);
       coach.mistake('needSoap', StationKind.Soap);
-      console.log('[Hygiene] opening wash needs soap');
+      console.log('[Hygiene] this wash needs soap');
       this.washArmed = false;
       return;
     }

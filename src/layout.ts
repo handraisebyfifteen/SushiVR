@@ -56,9 +56,10 @@ export const WORK_COUNTER_TOP = 0.75;
 export const TSUKEDAI_TOP = 0.78;
 /** Customer counter height above the customer floor. */
 export const CUSTOMER_COUNTER_HEIGHT = 0.75;
-export const SINK_TOP = 0.85;
+/** The back row's top: about the waist of a seated chef (the owner, 2026-12-31, on the Quest: at 0.85 it stood at the chest). */
+export const SINK_TOP = 0.65;
 /** The shelf halfway up the cupboard under the sink (its top): the suribachi lives there (full difficulty). */
-export const SINK_SHELF_Y = 0.46;
+export const SINK_SHELF_Y = 0.3;
 export const CEILING_HEIGHT = 2.4;
 
 // --- eaves (hisashi) over the tsukedai ---
@@ -93,12 +94,12 @@ export const SINK_BASIN_DEPTH = 0.34;
 /** Rim between the sink's front face and the basin. */
 export const SINK_FRONT_RIM = 0.04;
 /** The basin's floor below the top, and the shallow water standing on it (world height). */
-export const SINK_BASIN_DROP = 0.2;
+export const SINK_BASIN_DROP = 0.16;
 export const SINK_BASIN_WATER_Y = SINK_TOP - SINK_BASIN_DROP + 0.022;
 /** The faucet's spout: its lower end, and how far behind the basin's front edge the water falls. */
 export const SPOUT_Y = SINK_TOP + 0.21;
-export const SPOUT_INSET = 0.08;
-/** Top strip on the basin's right (seen facing the sink) that holds the soap. */
+export const SPOUT_INSET = 0.11;
+/** Top strip on the basin's right (seen facing the sink): the deba. */
 export const SINK_END_STRIP = 0.125;
 /**
  * Hand towel: over a small bar standing on the sink's front edge, a little
@@ -132,7 +133,8 @@ export const KITCHEN_DEPTH = 0.9;
 export const WALL_THICKNESS = 0.06;
 
 // --- the seated player's body, for the reach check ---
-export const SEATED_EYE_HEIGHT = 1.25;
+/** The bar fits itself to this height of the eyes; lower = a higher bar (the owner, 2026-12-31: a little higher than at 1.25). */
+export const SEATED_EYE_HEIGHT = 1.2;
 export const SHOULDER_BELOW_EYES = 0.23;
 export const SHOULDER_BEHIND_EYES = 0.06;
 export const SHOULDER_HALF_WIDTH = 0.18;
@@ -220,7 +222,7 @@ export const RANGE_SPOT_X = STOVE_X;
 /** On the work table: the hangiri at the back on the range side, the ohitsu (when brought) at the front by the sink, the awasezu at the front on the range side. */
 export const HANGIRI_X = WORKTABLE_X - WORKTABLE_WIDTH / 2 + 0.18;
 export const HANGIRI_Z = BACK_WALL_Z - 0.03 - 0.175;
-export const TUB_ON_TABLE_X = WORKTABLE_X + WORKTABLE_WIDTH / 2 - 0.17;
+export const TUB_ON_TABLE_X = WORKTABLE_X + WORKTABLE_WIDTH / 2 - 0.19;
 export const TUB_ON_TABLE_Z = BACK_ROW_Z + 0.165;
 export const AWASEZU_X = WORKTABLE_X - WORKTABLE_WIDTH / 2 + 0.07;
 export const AWASEZU_Z = BACK_ROW_Z + 0.07;
@@ -228,25 +230,35 @@ export const AWASEZU_Z = BACK_ROW_Z + 0.07;
 export const NET_HOOK_Y = 1.12;
 export const NET_HOOK_Z = BACK_ROW_Z + 0.02;
 /**
- * Stage 4, washing the whole fish (水洗い) at the sink, a step from the stool
- * (only the basin's front edge is in reach from it). A wash board lies across
- * the basin's front under the tap; the scaler and the deba lie on the soap
- * strip behind the soap, handles toward the chef; a second trash bin stands
- * at the sink cabinet's foot, on the work table's side. The fish shop's long
- * box stands at the sink's foot on the other side (the owner: on the floor;
- * a low stand keeps it in reach), lengthwise in front of the dish cabinet,
+ * Stage 4, the whole fish, a step from the stool. It is scaled, gutted and
+ * filleted on a board of its own (下ろし用のまな板) on the work table, right
+ * beside the sink, and never at the bar or over the basin (the owner,
+ * 2027-01-01: the つけ場 is not for filleting); the sink is for the one wash
+ * after the guts, with a palm brush (たわし). The deba lies on its rest at the
+ * board's end, its handle toward the chef; a trash bin stands between the
+ * table and the sink. The fish shop's long box stands at the
+ * sink's foot on the other side (the owner: on the floor; a low stand keeps
+ * it in reach), lengthwise in front of the dish cabinet,
  * and the drainboard (the sink's far end, on the chef's left facing it) is
  * kept for the full difficulty's curing (締め): kohada and saba salted in
  * their trays, then soaked in vinegar in enamel containers. Its own standing spot is in front of
  * it, a step from the sink.
  */
 export const SINK_SPOT_X = SINK_BASIN_X;
-export const WASH_BOARD_WIDTH = 0.47;
-export const WASH_BOARD_DEPTH = 0.24;
-export const WASH_BOARD_THICKNESS = 0.02;
-export const WASH_BOARD_Z = BACK_ROW_Z + SINK_FRONT_RIM + 0.005 + WASH_BOARD_DEPTH / 2;
-/** The wash board's top: it rests on the basin's rims. */
-export const WASH_BOARD_TOP = SINK_TOP + WASH_BOARD_THICKNESS;
+/** The fish's board: from the work table's end by the sink, leaving the deba's rest at its other end; the table's back stays free. */
+export const WORK_BOARD_WIDTH = 0.58;
+export const WORK_BOARD_DEPTH = 0.3;
+export const WORK_BOARD_THICKNESS = 0.02;
+export const WORK_BOARD_X = WORKTABLE_X + WORKTABLE_WIDTH / 2 - WORK_BOARD_WIDTH / 2;
+export const WORK_BOARD_Z = BACK_ROW_Z + 0.01 + WORK_BOARD_DEPTH / 2;
+export const WORK_BOARD_TOP = SINK_TOP + WORK_BOARD_THICKNESS;
+/** A fish being washed lies on the basin's floor, under the tap. */
+export const SINK_BASIN_FLOOR = SINK_TOP - SINK_BASIN_DROP + 0.006;
+export const SINK_BASIN_Z = BACK_ROW_Z + SINK_FRONT_RIM + SINK_BASIN_DEPTH / 2;
+/** The palm brush (たわし): on the strip at the basin's right; for a left-handed chef on the drainboard's corner by the basin. */
+export const BRUSH_X = SINK_BASIN_X - SINK_BASIN_WIDTH / 2 - SINK_END_STRIP / 2;
+export const BRUSH_LEFT_X = SINK_BASIN_X + SINK_BASIN_WIDTH / 2 + 0.05;
+export const BRUSH_Z = BACK_ROW_Z + 0.07;
 export const FISH_BOX_WIDTH = 0.3;
 export const FISH_BOX_DEPTH = 0.48;
 export const FISH_BOX_HEIGHT = 0.13;
@@ -265,7 +277,7 @@ export const DRAIN_SPOT_X = SINK_BASIN_X + SINK_BASIN_WIDTH / 2 + (SINK_WIDTH - 
  * basin, the salt bowl on its left (the chef's left), the saba's stainless
  * tray behind, and the one enamel container of vinegar (ホーロー, kept for
  * vinegar; the kohada first, then the saba) at the back. The bowl of water
- * the salted kohada are rinsed in stands in the sink, on the wash board's
+ * the salted kohada are rinsed in stands in the basin, at its
  * end by the drainboard; the timers hang on the dish cabinet's side, facing
  * the sink (out of the customers' sight).
  */
@@ -285,20 +297,36 @@ export const VINEGAR_POT_D = 0.14;
 export const VINEGAR_POT_X = DRAIN_SPOT_X;
 export const VINEGAR_POT_Z = SABA_TRAY_Z + SABA_TRAY_D / 2 + 0.01 + VINEGAR_POT_D / 2;
 export const WATER_BOWL_R = 0.08;
-export const WATER_BOWL_X = SINK_BASIN_X + WASH_BOARD_WIDTH / 2 - 0.09;
+export const WATER_BOWL_X = SINK_BASIN_X + SINK_BASIN_WIDTH / 2 - 0.085;
 /** The timers on the dish cabinet's side (its face toward the sink, -X): kohada over saba over aji. */
 export const TIMER_X = SINK_UNIT_X + SINK_WIDTH / 2 + CABINET_GAP;
 export const TIMER_Z = BACK_ROW_Z + 0.26;
 export const TIMER_Y: readonly [number, number, number] = [1.2, 1.1, 1.0];
-export const SCALER_X = SINK_BASIN_X - SINK_BASIN_WIDTH / 2 - SINK_END_STRIP + 0.03;
-export const DEBA_X = SINK_BASIN_X - SINK_BASIN_WIDTH / 2 - 0.04;
-/** Where the scaler's grip and the deba's bolster lie (Z). */
-export const SCALER_Z = BACK_ROW_Z + 0.16;
-export const DEBA_Z = BACK_ROW_Z + 0.21;
-/** The whetstone (砥石) on the sink's end strip, at the back behind the deba, its length along Z; the knife is sharpened standing at the sink (src/sharpen-system.ts). */
-export const WHETSTONE_X = SINK_BASIN_X - SINK_BASIN_WIDTH / 2 - SINK_END_STRIP / 2;
-export const WHETSTONE_Z = BACK_WALL_Z - 0.02 - 0.12;
+/** The deba on the work table, at the board's end on the knife hand's side; for a left-handed chef on the strip between the board and the basin. */
+export const DEBA_X = WORKTABLE_X - WORKTABLE_WIDTH / 2 + 0.036;
+export const DEBA_LEFT_X = SINK_BASIN_X - SINK_BASIN_WIDTH / 2 - 0.06;
+/** Where the deba's bolster lies (Z). */
+export const DEBA_Z = BACK_ROW_Z + 0.15;
+/** The wooden rest under it, so that the whole knife is seen lying there (the owner, 2026-12-31: steel on steel, it looked stuck into the sink). */
+export const DEBA_REST_W = 0.066;
+export const DEBA_REST_D = 0.33;
+export const DEBA_REST_H = 0.012;
+export const DEBA_REST_Z = BACK_ROW_Z + 0.01 + DEBA_REST_D / 2;
+/** The middle of the sink's end strip. */
+export const SINK_END_X = SINK_BASIN_X - SINK_BASIN_WIDTH / 2 - SINK_END_STRIP / 2;
+/**
+ * The whetstone (砥石) is kept on the shelf under the work table, beside the rice cooker (the owner, 2027-01-01). For the
+ * knife's sharpening it is up on the table's back corner by the sink, its length along Z, in reach from the sink, where
+ * the knife is sharpened (src/sharpen-system.ts).
+ */
+export const WHETSTONE_X = WORKTABLE_X + WORKTABLE_WIDTH / 2 - 0.035;
+export const WHETSTONE_Z = BACK_WALL_Z - 0.03 - 0.108;
+export const WHETSTONE_SHELF_X = WORKTABLE_X + 0.225;
+export const WHETSTONE_SHELF_Y = 0.19;
+export const WHETSTONE_SHELF_Z = BACK_ROW_Z + 0.17;
 export const WHETSTONE_TOP = 0.06;
+/** The hand soap, just behind the basin. */
+export const SOAP_Z = BACK_ROW_Z + SINK_FRONT_RIM + SINK_BASIN_DEPTH + 0.035;
 export const SINK_BIN_X = SINK_BASIN_X - 0.32;
 export const SINK_BIN_Z = BACK_ROW_Z - 0.16;
 /** The tweezers (骨抜き) on the board's back row, between the paper box and the wasabi (X from the board's centre). */
@@ -467,14 +495,15 @@ export const SCENE_LAYOUT: Record<string, NodeLayout> = {
     position: [0, -STEP_HEIGHT, TSUKEDAI_CUSTOMER_Z - CUSTOMER_COUNTER_DEPTH / 2],
   },
   'sink-unit': { position: [SINK_UNIT_X, 0, SINK_UNIT_Z] },
-  whetstone: { position: [WHETSTONE_X, SINK_TOP, WHETSTONE_Z], station: { radius: 0.13, height: WHETSTONE_TOP, below: 0.05, above: 0.25 } },
+  whetstone: { position: [WHETSTONE_SHELF_X, WHETSTONE_SHELF_Y, WHETSTONE_SHELF_Z], station: { radius: 0.13, height: WHETSTONE_TOP, below: 0.05, above: 0.25 } },
   sink: {
     position: [SINK_BASIN_X, SINK_TOP, SINK_ZONE_Z],
     // Hands wash down inside the basin, so the zone reaches 15 cm below the rim.
     station: { width: SINK_BASIN_WIDTH, depth: SINK_ZONE_DEPTH, below: 0.15 },
   },
   soap: {
-    position: [SINK_BASIN_X - SINK_BASIN_WIDTH / 2 - SINK_END_STRIP / 2, SINK_TOP, BACK_ROW_Z + 0.045],
+    // At the sink's far end, by the wall, left of the tap (the owner, 2026-12-31: nearer, it was always in the way).
+    position: [SINK_BASIN_X + 0.1, SINK_TOP, SOAP_Z],
   },
   towel: {
     // At the basin's front edge (its face is 1.8 cm out from the row's), clear of the fish shop's dry cloth on its left.

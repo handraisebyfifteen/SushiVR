@@ -138,7 +138,8 @@ function fishSaku(L: number, H: number, W: number, f: SakuForm, lay: SakuLay = {
   for (let i = 0; i <= n; i++) {
     const x = (end * i) / n;
     const t = fromHead(x);
-    const fromEnd = Math.min(x, end - x);
+    // Never below 0: a rounding error there had put NaN into the shape of some sakus.
+    const fromEnd = Math.max(0, Math.min(x, end - x));
     const round = fromEnd >= r ? 1 : Math.max(0.6, Math.sqrt(1 - ((r - fromEnd) / r) ** 2));
     const h = (H * f.height(t) * round) / 2;
     // The loft sweeps along its z and is then turned onto x: its x is the saku's -z.
@@ -163,23 +164,83 @@ export function fishSakuGeometry(id: NetaId, L: number, H: number, W: number, la
   return form ? patterned(fishSaku(L, H, W, form, lay)) : null;
 }
 
+/**
+ * A slice comes off slantwise (the user's shop, 2026-12-30): straight across,
+ * a saku is too narrow for a topping. The cut face looks toward the chef: the
+ * line runs from the far side at the cut end in to the near side, this far
+ * off straight across, and the knife's spine leans this far over toward the
+ * neta hand, so the face shows from above too.
+ */
+const CUT_SLANT_DEG = 45;
+export const CUT_LEAN_DEG = 20;
+const CUT_SLANT = Math.tan((CUT_SLANT_DEG * Math.PI) / 180);
+const CUT_LEAN = Math.tan((CUT_LEAN_DEG * Math.PI) / 180);
+
+/** Which way the knife points to cut this neta (yaw in degrees, right-handed; minus = its tip toward the cut end): the tamago straight, the rest slantwise. */
+export function cutSlant(id: NetaId): number {
+  return NETA[id].look.shape === 'block' ? 0 : -CUT_SLANT_DEG;
+}
+
+/** A short end has no room for the whole slant: the share of it that shows on a saku this long. */
+const slantShare = (length: number, W: number, H: number): number => Math.min(1, (0.8 * length) / (W * CUT_SLANT + H * CUT_LEAN));
+
+/** How far in from its cut end (its foremost corner) a saku this long ends along its middle line, on top. */
+export function cutBack(id: NetaId, length: number): number {
+  const { shape } = NETA[id].look;
+  if (shape !== 'saku' && shape !== 'sheet') return 0;
+  const [, H, W] = caseLook(id).dims;
+  return ((W / 2) * CUT_SLANT + H * CUT_LEAN) * slantShare(length, W, H);
+}
+
+/**
+ * The cut end (+X) of a saku's shape cut slantwise: its far side (-Z) is
+ * the longer, and its foot, so the cut face looks to the chef and up. `share` is the x scale it will be shown
+ * at (see sakuRemaining); the shape keeps within the length it had.
+ */
+function slantCut(g: BufferGeometry, L: number, H: number, W: number, share = 1): BufferGeometry {
+  const k = slantShare(L * share, W, H) / share;
+  const a = (CUT_SLANT * k) / L;
+  const b = (CUT_LEAN * k) / L;
+  const pos = g.getAttribute('position');
+  const nor = g.getAttribute('normal');
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const back = -a * (pos.getZ(i) + W / 2) - b * pos.getY(i);
+    const n = nor.getX(i) / (1 + back);
+    const y = nor.getY(i) + b * x * n;
+    const z = nor.getZ(i) + a * x * n;
+    const len = Math.hypot(n, y, z) || 1;
+    pos.setX(i, x * (1 + back));
+    nor.setXYZ(i, n / len, y / len, z / len);
+  }
+  return g;
+}
+
 const remaining = new Map<string, { geometry: BufferGeometry; share: number }>();
 
 /**
  * A fish's saku in the case with `left` of its `stock` slices still on it:
  * cut away from the head end, its tail kept to the last. `share` is the x
  * scale of the case item's Body that shows the geometry true (and what the
- * board measures the saku by). Null for a plain block, which just shortens.
+ * board measures the saku by). A plain block (the tuna, the squid) just gets
+ * shorter. Null for what is no saku: its body is only shown shorter.
  */
 export function sakuRemaining(id: NetaId, left: number, stock: number): { geometry: BufferGeometry; share: number } | null {
   const form = SAKU_FORMS[id];
-  if (!form || NETA[id].look.shape !== 'saku') return null;
+  const { shape } = NETA[id].look;
+  if (shape !== 'saku' && shape !== 'sheet') return null;
   const key = `${id}:${left}/${stock}`;
   let cut = remaining.get(key);
   if (!cut) {
-    const share = SAKU_TAIL + (1 - SAKU_TAIL) * Math.min(1, Math.max(0, left / stock));
-    const whole = share === 1;
-    cut = { geometry: whole ? caseLook(id).geometry : patterned(fishSaku(SAKU_LENGTH, form.H, NETA[id].look.width - 0.006, form, { upTo: share })), share };
+    const part = Math.min(1, Math.max(0, left / stock));
+    const share = form ? SAKU_TAIL + (1 - SAKU_TAIL) * part : Math.max(0.06, part);
+    let geometry = caseLook(id).geometry;
+    if (share < 1) {
+      const [L, H, W] = caseLook(id).dims;
+      const cutTo = form ? fishSaku(L, H, W, form, { upTo: share }) : roundedBlock(L * share, H, W, Math.min(H / 6, (L * share) / 4)).scale(1 / share, 1, 1);
+      geometry = patterned(slantCut(cutTo, L, H, W, share));
+    }
+    cut = { geometry, share };
     remaining.set(key, cut);
   }
   return cut;
@@ -190,7 +251,7 @@ function sakuBody(id: NetaId): { geometry: BufferGeometry; pattern: number; dims
   const form = SAKU_FORMS[id];
   const H = form ? form.H : 0.028;
   return {
-    geometry: patterned(form ? fishSaku(SAKU_LENGTH, H, W, form) : roundedBlock(SAKU_LENGTH, H, W, 0.003)),
+    geometry: patterned(slantCut(form ? fishSaku(SAKU_LENGTH, H, W, form) : roundedBlock(SAKU_LENGTH, H, W, 0.003), SAKU_LENGTH, H, W)),
     pattern: SAKU_PATTERN[NETA[id].look.pattern] ?? NetaPattern.SakuPlain,
     dims: [SAKU_LENGTH, H, W],
   };
@@ -198,7 +259,7 @@ function sakuBody(id: NetaId): { geometry: BufferGeometry; pattern: number; dims
 
 function sheetBody(id: NetaId): { geometry: BufferGeometry; pattern: number; dims: Dims } {
   const W = NETA[id].look.width - 0.006;
-  return { geometry: patterned(roundedBlock(SAKU_LENGTH, 0.012, W, 0.002)), pattern: NetaPattern.Squid, dims: [SAKU_LENGTH, 0.012, W] };
+  return { geometry: patterned(slantCut(roundedBlock(SAKU_LENGTH, 0.012, W, 0.002), SAKU_LENGTH, 0.012, W)), pattern: NetaPattern.Squid, dims: [SAKU_LENGTH, 0.012, W] };
 }
 
 /** Octopus: one boiled leg (the shader gives maroon skin and a cream underside), with suckers. */
@@ -867,7 +928,7 @@ function sliceSlab(L: number, th: number, W: number): BufferGeometry {
   for (let i = 0; i <= n; i++) {
     const z = -L / 2 + (L * i) / n;
     const thick = th * (1 - 0.22 * (i / n));
-    const fromEnd = L / 2 - Math.abs(z);
+    const fromEnd = Math.max(0, L / 2 - Math.abs(z));
     const end = fromEnd >= r ? 1 : Math.max(0.6, Math.sqrt(1 - ((r - fromEnd) / r) ** 2));
     sections.push({ z, halfW: (W / 2) * (0.9 + 0.1 * end), hUp: (thick / 2) * end, hDown: (thick / 2) * end, cy: thick / 2, power: 3.2 });
     alongs.push(z);

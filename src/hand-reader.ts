@@ -65,6 +65,15 @@ export const PINCH_LOOKBACK_MS = 150;
 /** Into -180..180. */
 const wrapDeg = (d: number): number => d - 360 * Math.round(d / 360);
 
+/** Every joint within this of the first one (m, each axis): no hand has that shape. */
+const ONE_POINT = 0.002;
+function onOnePoint(joints: Float32Array): boolean {
+  for (let i = 16; i + 15 < joints.length; i += 16) {
+    for (let k = 12; k < 15; k++) if (Math.abs(joints[i + k] - joints[k]) > ONE_POINT) return false;
+  }
+  return true;
+}
+
 export class HandReader {
   /** The middle of the hand, on the bones: what the judgments measure. */
   readonly palm = new Vector3();
@@ -81,6 +90,8 @@ export class HandReader {
   readonly grasp = new Vector3();
   /** Index fingertip: used to dab wasabi. */
   readonly indexTip = new Vector3();
+  /** Middle fingertip (world). */
+  readonly middleTip = new Vector3();
   readonly wrist = new Vector3();
   /** The way the hand is turned (the wrist joint's rotation, world). */
   readonly wristQ = new Quaternion();
@@ -166,7 +177,9 @@ export class HandReader {
     const joints = adapter.jointTransforms;
     const grip = adapter.gripSpace;
     this.fistStart = this.fistEnd = this.pinchStart = this.pinchEnd = false;
-    if (!joints || !grip || adapter.jointSpaces.length === 0) {
+    // Joints never filled in since the hand came (all zeros: the headset announces a hand before it sees it) would read as a closed fist;
+    // so would those of a hand gone out of its sight, which the Quest puts all on one point.
+    if (!joints || !grip || adapter.jointSpaces.length === 0 || joints[15] === 0 || onOnePoint(joints)) {
       if (this.tracked) {
         // Lost only for a moment: hold the last pose and grip.
         const now = performance.now();
@@ -211,6 +224,7 @@ export class HandReader {
     this.graspRing[this.graspHead * 3 + 2] = this.grasp.z;
     this.graspTime[this.graspHead] = performance.now();
     this.indexTip.copy(this.b);
+    this.jointWorld('middle-finger-tip', joints, grip.matrixWorld, this.middleTip);
 
     this.jointWorld('wrist', joints, grip.matrixWorld, this.wrist);
     this.updatePalmFacing(joints, grip.matrixWorld);

@@ -61,7 +61,7 @@ const AWAY = new Vector3(ENTRANCE_X - 1.0, -STEP_HEIGHT, ENTRANCE_Z - 0.55);
 const DOOR_SLIDE = 0.65;
 const DOOR_SECONDS = 0.8;
 const HAND_REST_X = 0.17;
-const ALL_ICONS: IconKind[] = ['rhythm', 'fish', 'wasabi', 'tsume', 'boil', 'orientation', 'hand', 'fresh', 'hygiene', 'board', 'soap', 'knife'];
+const ALL_ICONS: IconKind[] = ['rhythm', 'fish', 'wasabi', 'tsume', 'boil', 'fresh', 'hygiene', 'board', 'soap', 'knife'];
 
 /**
  * How the nigiri system hands a served piece (its own entity) to the

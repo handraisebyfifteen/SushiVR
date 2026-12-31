@@ -12,7 +12,7 @@ import {
 } from '@iwsdk/core';
 import { coach } from '../coach.js';
 import { COLOR_DONE, COLOR_WARN, feedback } from '../feedback.js';
-import { chef, orderKind, orderNeta, progress, service } from '../game-state.js';
+import { chef, orderKind, orderNeta, progress, service, type Side } from '../game-state.js';
 import type { HandReader } from '../hand-reader.js';
 import { hands } from '../hands.js';
 import { menuFor, NETA, type NetaId } from '../menu.js';
@@ -201,6 +201,7 @@ export class GunkanAssembly implements Assembly {
   private topping: NetaId | null = null;
   /** The case item the tool came from, while the rice hand carries it. */
   private spoonItem: Entity | null = null;
+  private spoonSide: Side = 0;
   /** That tray's own tool, hidden while it is in the hand. */
   private trayTool: Object3D | null = null;
   private readonly strip: Mesh;
@@ -274,7 +275,7 @@ export class GunkanAssembly implements Assembly {
     } else {
       // Wasabi goes on the rice before the topping.
       if (!this.topped && !this.spoonItem) core.updateWasabi(riceHand, true);
-      this.updateSpoon(riceHand);
+      this.updateSpoon();
     }
   }
 
@@ -330,21 +331,17 @@ export class GunkanAssembly implements Assembly {
     console.log('[Gunkan] the shari on the board');
   }
 
-  /** The nori box pinched before the shari is down: not yet (or not this order). */
+  /** The nori box pinched before the shari is down: not yet . */
   private updateEarlyNori(hand: HandReader): void {
     // For a roll the nori box gives a half sheet (MakiAssembly).
     const kind = orderKind();
-    if (kind === 'maki' || !service.order) return;
+    // An order without nori: the tin is only passed on the way to the case, and says nothing (the owner, 2026-12-30).
+    if (kind !== 'gunkan') return;
     if (!hand.tracked || !hand.pinchStart || chef.hands[chef.netaSide].holding !== Held.None) return;
     if (!overStation(hand.grasp, StationKind.NoriBox)) return;
     feedback.flash(StationKind.NoriBox, COLOR_WARN);
-    if (kind !== 'gunkan') {
-      coach.mistake('wrongItem', StationKind.NoriBox);
-      console.log('[Gunkan] no gunkan was ordered');
-    } else {
-      coach.nudge();
-      console.log('[Gunkan] the shari goes on the board first');
-    }
+    coach.nudge();
+    console.log('[Gunkan] the shari goes on the board first');
   }
 
   /**
@@ -539,37 +536,20 @@ export class GunkanAssembly implements Assembly {
     pos.needsUpdate = nor.needsUpdate = index.needsUpdate = true;
   }
 
-  private updateSpoon(riceHand: HandReader): void {
+  /** The spoon or the spatula, in whichever hand took it. */
+  private updateSpoon(): void {
     const core = this.core;
-    const state = chef.hands[chef.riceSide];
     if (!this.spoonItem) {
-      if (this.topped || !riceHand.tracked || !riceHand.pinchStart || state.holding !== Held.None) return;
-      const item = caseApi.chosen(chef.riceSide);
-      if (!item) return;
-      const neta = caseApi.neta(item);
-      if (NETA[neta].prep !== 'scoop' || caseApi.check(chef.riceSide, item) !== 'ok') return;
-      const ordered = orderNeta();
-      if (ordered && ordered !== neta) {
-        feedback.flash(StationKind.NetaCase, COLOR_WARN);
-        coach.mistake('wrongItem', StationKind.NetaCase);
-        console.log(`[Gunkan] ${neta} is not what was ordered`);
-        return;
-      }
-      if (caseApi.stock(item) < 1) return;
-      this.spoonItem = item;
-      state.holding = Held.Spoon;
-      for (const [id, tool] of this.tools) tool.visible = id === neta;
-      this.spoon.visible = true;
-      this.trayTool = item.object3D?.getObjectByName('Tool') ?? null;
-      if (this.trayTool) this.trayTool.visible = false;
-      console.log(`[Gunkan] ${neta} on the ${neta === 'Uni' ? 'spatula' : 'spoon'}`);
+      this.takeSpoon(chef.riceSide);
+      if (!this.spoonItem) this.takeSpoon(chef.netaSide);
       return;
     }
-    if (riceHand.tracked) {
-      this.spoon.position.copy(riceHand.grasp);
-      this.spoon.rotation.y = (riceHand.yawDeg * Math.PI) / 180;
+    const hand = hands.all[this.spoonSide];
+    if (hand.tracked) {
+      this.spoon.position.copy(hand.grasp);
+      this.spoon.rotation.y = (hand.yawDeg * Math.PI) / 180;
     }
-    if (riceHand.tracked && !riceHand.pinchEnd) return;
+    if (hand.tracked && !hand.pinchEnd) return;
     // Let go: over the gunkan the topping goes on, anywhere else it goes back.
     const item = this.spoonItem;
     const neta = caseApi.neta(item);
@@ -577,8 +557,8 @@ export class GunkanAssembly implements Assembly {
     this.spoon.visible = false;
     if (this.trayTool) this.trayTool.visible = true;
     this.trayTool = null;
-    state.holding = Held.None;
-    const g = riceHand.grasp;
+    chef.hands[this.spoonSide].holding = Held.None;
+    const g = hand.grasp;
     const d = Math.hypot(g.x - core.focus.x, g.z - core.focus.z);
     const above = g.y - core.focus.y;
     if (d > DROP_RADIUS || above < -0.03 || above > DROP_ABOVE || !caseApi.consume(item, 1)) {
@@ -593,6 +573,32 @@ export class GunkanAssembly implements Assembly {
     core.setStage(NigiriStage.Done);
     coach.done('spoonTopping');
     console.log(`[Gunkan] ${neta} on top`);
+  }
+
+  private takeSpoon(side: Side): void {
+    const hand = hands.all[side];
+    const state = chef.hands[side];
+    if (this.topped || !hand.tracked || !hand.pinchStart || state.holding !== Held.None) return;
+    const item = caseApi.chosen(side);
+    if (!item) return;
+    const neta = caseApi.neta(item);
+    if (NETA[neta].prep !== 'scoop' || caseApi.check(item) !== 'ok') return;
+    const ordered = orderNeta();
+    if (ordered && ordered !== neta) {
+      feedback.flash(StationKind.NetaCase, COLOR_WARN);
+      coach.mistake('wrongItem', StationKind.NetaCase);
+      console.log(`[Gunkan] ${neta} is not what was ordered`);
+      return;
+    }
+    if (caseApi.stock(item) < 1) return;
+    this.spoonItem = item;
+    this.spoonSide = side;
+    state.holding = Held.Spoon;
+    for (const [id, tool] of this.tools) tool.visible = id === neta;
+    this.spoon.visible = true;
+    this.trayTool = item.object3D?.getObjectByName('Tool') ?? null;
+    if (this.trayTool) this.trayTool.visible = false;
+    console.log(`[Gunkan] ${neta} on the ${neta === 'Uni' ? 'spatula' : 'spoon'}`);
   }
 
   // ---- shared hooks ---------------------------------------------------------

@@ -9,9 +9,9 @@ import type { NetaId } from './menu.js';
  * cut along guide lines, each one drawn toward the chef. Every saku it gives
  * goes into the case, where its saku fill that item. Simmering (煮る,
  * 炊く, 煮切る) and searing on the gas range came with stage 3. Stage 4
- * brings the mid-sized fish whole (the user's shop): washed at the back sink
- * (水洗い: scales, head, guts) on a wash board, then filleted on the manaita,
- * the striped jack in three pieces (三枚おろし) and the flounder in five
+ * brings the mid-sized fish whole (the user's shop): scales, head and guts on
+ * a board beside the sink, washed once in the sink, filleted and boned on that
+ * board, then skinned and cut to saku on the manaita at the bar; the striped jack in three pieces (三枚おろし) and the flounder in five
  * (五枚おろし, its engawa served too). Big fish are bought as only what the
  * case takes: the hamachi comes as a half (its form will follow the season
  * later: big in winter, semi-big in summer).

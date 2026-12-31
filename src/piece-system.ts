@@ -22,16 +22,20 @@ import { coach, type Grade } from './coach.js';
 import { customerApi } from './customer-system.js';
 import { COLOR_DONE, COLOR_WARN, feedback } from './feedback.js';
 import { canTakeRice } from './pantry.js';
-import { chef, type JudgeKind, knifeTurn, prawn, prep, progress, service, shari } from './game-state.js';
+import { chef, type JudgeKind, knifeTurn, prawn, prep, progress, service, shari, type Side } from './game-state.js';
 import type { HandReader } from './hand-reader.js';
 import { sideSign } from './handedness.js';
 import { hands, RubTracker } from './hands.js';
 import { addPieceDirt } from './hygiene-system.js';
-import { type NetaId, type PieceKind, TSUME_NETA } from './menu.js';
+import { type MenuId, type NetaId, type PieceKind, TSUME_NETA } from './menu.js';
 import { tsumeApi } from './prep-api.js';
-import { TSUME_PIECE_RUB } from './tuning.js';
+import { Steady } from './steady.js';
+import {
+  DIAGONAL_DEG,
+  TSUME_PIECE_RUB,
+} from './tuning.js';
 import { type PieceResult, scorePiece } from './scoring.js';
-import { playRustle, playTone } from './sfx.js';
+import { playPick, playRustle, playTone } from './sfx.js';
 import { overStation, stations } from './station-system.js';
 import { Held, Judge, NigiriStage, Piece, PieceKindValue, StationKind } from './sushi-components.js';
 import { makeNetaMaterial, NetaPattern, restMaterial } from './scene-assets/lib/neta-material.js';
@@ -42,12 +46,19 @@ import {
   JUDGE_EXCELLENT_MS,
   JUDGE_GOOD_MS,
   JUDGE_POOR_MS,
+  RICE_BACK_DEG,
+  RICE_BACK_SECONDS,
   RICE_HOOK_DEG,
+  RICE_SCOOP_DEG,
+  RICE_OPEN_DEG,
+  TEZU_OVER_RIM,
+  TEZU_RADIUS,
   TUB_REACH_Y,
   TUB_STAY_SECONDS,
   SERVE_HOLD_SECONDS,
   STALE_SECONDS,
   TEMPO_MS,
+  JOIN_DISTANCE,
   TOUCH_DISTANCE,
 } from './tuning.js';
 
@@ -58,6 +69,7 @@ const JUDGE_TEXT_SECONDS = 0.8;
 /** A held neta or rice lies this far off the palm's skin (m). */
 const ON_PALM = 0.002;
 const UP = new Vector3(0, 1, 0);
+const IDENTITY = new Quaternion();
 /** The rice hand counts as "gone to the tub" when it drops below the counter on its own side (the right; a left-handed chef's left), beside the body. */
 const TUB_MAX_Y = 0.65;
 const TUB_MIN_X = 0.25;
@@ -76,10 +88,10 @@ export const pieceApi = {
   sliceWanted: (): boolean => true,
   /** A slice was cut from a saku and lies on the board at `at` (a nigiri's topping, or a waiting roll's core). */
   cut: (_neta: NetaId, _skinRight: boolean, _at: Vector3): void => undefined,
-  /** A ready-cut piece was taken from the case straight onto the neta hand. */
-  take: (_neta: NetaId): void => undefined,
-  /** An inari pouch was taken from the case onto the neta hand; false if another piece is in progress. */
-  takeAge: (): boolean => false,
+  /** A ready-cut piece was taken from the case straight onto this hand, either one. */
+  take: (_neta: NetaId, _side: Side): void => undefined,
+  /** An inari pouch was taken from the case onto this hand; false if another piece is in progress. */
+  takeAge: (_side: Side): boolean => false,
 };
 
 /**
@@ -114,6 +126,7 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
   netaId: NetaId = 'LeanTuna';
   hasNeta = false;
   netaHeld = false;
+  netaPassing = false;
   hasRice = false;
   wasabi: 'none' | 'finger' | 'neta' = 'none';
   readonly judges: JudgeKind[] = [Judge.None, Judge.None, Judge.None, Judge.None];
@@ -138,13 +151,27 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
   private inTub = false;
   /** The rice hand's straightest fingers since it went into the tub (degrees); a dry hand has been told so. */
   private tubOpenHook = 0;
+  /** How the hand was turned as it went into the tub: a scoop turns it from there. */
+  private readonly tubTurn = new Quaternion();
   private toldDry = false;
   /** Seconds the hand has been down in the tub this time (a hand lost there counts on): a shorter stay was only passing. */
   private tubTime = 0;
   private toldEmpty = false;
+  /** The rice has been away from the ohitsu since it was taken: only then can it go back in. */
+  private riceAway = false;
+  /** The rice hand's most bent fingers since it came back over the ohitsu (degrees), and how long it has been open, and open down in the tub. */
+  private backHook = 0;
+  private backTime = 0;
+  private backLow = 0;
+  /** The rice went back in on this visit: more comes only by the hook, not by lifting the hand out. */
+  private hookOnly = false;
   private lastLowRight = false;
   private carryYawOffset = 0;
   private holdTime = 0;
+  /** It was put there before any order: what was ordered since, and whether that is this piece. */
+  private early = false;
+  private askedItem: MenuId | null = null;
+  private askedFits = false;
   /** The tsume brushed on (the anago and hamaguri nigiri), the brush's stroke so far, its tip. */
   private tsumed = false;
   private readonly tsumeRub = new RubTracker();
@@ -152,6 +179,10 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
   private readonly tmp = new Vector3();
   private readonly qYaw = new Quaternion();
   private readonly qRice = new Quaternion();
+  private readonly pieceQ = new Quaternion();
+  private readonly steady = new Steady();
+  /** This frame's length (s), for the layout. */
+  private frame = 0;
   /** The rice is tipped with its hand's palm (its rotation is put back when it leaves the hand). */
   private riceTilted = false;
 
@@ -227,8 +258,8 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
     pieceApi.hasNeta = () => this.kind !== null;
     pieceApi.sliceWanted = () => this.kind === null || (this.kind === 'maki' && this.maki.wantsCore());
     pieceApi.cut = (neta, skinRight, at) => (this.kind === 'maki' ? this.maki.coreCut(neta, at) : this.nigiri.cut(neta, skinRight, at));
-    pieceApi.take = (neta) => this.nigiri.take(neta);
-    pieceApi.takeAge = () => this.inari.take();
+    pieceApi.take = (neta, side) => this.nigiri.take(neta, side);
+    pieceApi.takeAge = (side) => this.inari.take(side);
   }
 
   /** Claims the piece for a kind; false if another kind is already in progress. */
@@ -239,7 +270,33 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
     return true;
   }
 
+  holdNeta(side: Side): void {
+    this.netaHeld = true;
+    this.netaPassing = side === chef.riceSide;
+    chef.hands[side].holding = Held.Neta;
+  }
+
+  /**
+   * Either hand takes the neta (the owner, 2026-12-30), but the nigiri is
+   * made with it on the neta hand, the rice coming with the other: taken with
+   * the rice hand, it goes over as the two hands come together.
+   */
+  private updatePassing(): void {
+    if (!this.netaPassing) return;
+    const from = hands.all[chef.riceSide];
+    const to = hands.all[chef.netaSide];
+    const state = chef.hands[chef.netaSide];
+    if (!from.tracked || !to.tracked || state.holding !== Held.None) return;
+    if (from.palm.distanceTo(to.palm) > JOIN_DISTANCE) return;
+    chef.hands[chef.riceSide].holding = Held.None;
+    this.holdNeta(chef.netaSide);
+    playPick();
+    coach.done('passNeta');
+    console.log('[Piece] the neta over to the neta hand');
+  }
+
   update(delta: number): void {
+    this.frame = delta;
     const riceHand = hands.all[chef.riceSide];
     const riceState = chef.hands[chef.riceSide];
     // The shari takes the shape it is being pressed toward (a short ease, not a jump).
@@ -255,6 +312,7 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
       this.entity.setValue(Piece, 'cutAge', this.cutAge);
     }
 
+    this.updatePassing();
     this.updateTezuAndRice(riceHand, riceState, delta);
     const active = this.active;
     if (!active) {
@@ -285,7 +343,8 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
     if (!hand.tracked && !this.inTub) return;
     if (!chef.open || chef.facingBack) return;
     const free = state.holding === Held.None;
-    if (free && hand.tracked && hand.curl < 0.5 && overStation(hand.palm, StationKind.Tezu)) {
+    // One touch, however the hand is held: the two fingertips in the bowl.
+    if (free && hand.tracked && this.atTezu(hand)) {
       if (!state.wet) {
         state.wet = true;
         this.startMetronome(3);
@@ -297,13 +356,20 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
     // Reaching down to the rice tub on the rice hand's side: by zone, or by leaving the camera's view there.
     const lowRight = hand.tracked && hand.palm.y < TUB_MAX_Y && hand.palm.x * sideSign() > TUB_MIN_X && hand.palm.z > TUB_MIN_Z;
     const inZone = hand.tracked && overStation(hand.palm, StationKind.RiceTub);
+    const tubHome = shari.inTub || (!prep.active && shari.step === 'done');
+    // Before the knife's turn is asked: a hand with rice cannot take the knife, so it may have to give the rice back first.
+    if (hand.tracked && state.holding === Held.Rice && this.riceGoesBack(hand, tubHome && this.overTub(hand.palm), delta)) {
+      this.riceBack(state);
+      return;
+    }
+    const clear = hand.tracked && !inZone && !lowRight;
     // The knife stands right beside the tub: in its turn a hand here is on its way to it.
     if (knifeTurn()) {
       this.inTub = this.lastLowRight = false;
+      if (clear) this.hookOnly = false;
       return;
     }
     // On full the ohitsu can run out (src/pantry.ts): an empty one gives nothing; nor one fetched off its stand for a batch in service (src/shari-system.ts).
-    const tubHome = shari.inTub || (!prep.active && shari.step === 'done');
     const riceIn = tubHome && canTakeRice();
     if (!riceIn && free && !this.hasRice && inZone && !this.toldEmpty && tubHome) {
       this.toldEmpty = true;
@@ -314,19 +380,23 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
     if (riceIn && free && !this.hasRice && !this.inTub && (inZone || lowRight || (!hand.tracked && this.lastLowRight))) {
       this.inTub = true;
       this.tubOpenHook = Infinity;
+      this.tubTurn.copy(hand.wristQ);
       this.toldDry = false;
       this.tubTime = 0;
       playRustle();
     }
     this.lastLowRight = lowRight;
     if (this.inTub && (!hand.tracked || (inZone && hand.palm.y < TUB_REACH_Y))) this.tubTime += delta;
-    // In the tub: the index, middle and ring fingers hook, and the rice is in the hand at once.
+    // In the tub: the index, middle and ring fingers hook, or the whole hand scoops like a digger's
+    // bucket (the owner, 2026-12-30), and the rice is in the hand at once.
     if (this.inTub && hand.tracked && (inZone || lowRight)) {
       this.tubOpenHook = Math.min(this.tubOpenHook, hand.hookDeg);
-      if (hand.hookDeg - this.tubOpenHook >= RICE_HOOK_DEG && free) {
+      const hooked = hand.hookDeg - this.tubOpenHook >= RICE_HOOK_DEG;
+      const scooped = inZone && hand.palm.y < TUB_REACH_Y && (hand.wristQ.angleTo(this.tubTurn) * 180) / Math.PI >= RICE_SCOOP_DEG;
+      if ((hooked || (scooped && !this.hookOnly)) && free) {
         if (state.wet) {
           this.inTub = false;
-          this.takeRice(state, 'hooked');
+          this.takeRice(state, hooked ? 'hooked' : 'scooped');
         } else if (!this.toldDry && this.tubTime >= TUB_STAY_SECONDS) {
           this.toldDry = true;
           this.dryHand();
@@ -335,18 +405,69 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
     }
     if (this.inTub && hand.tracked && hand.palm.y > COUNTER_Y && !lowRight && !inZone) {
       this.inTub = false;
-      if (state.wet && free) {
+      if (this.hookOnly) {
+        // It has just given its rice back: it leaves empty.
+      } else if (state.wet && free) {
         this.takeRice(state, 'came up');
       } else if (!this.toldDry && this.tubTime >= TUB_STAY_SECONDS) {
         this.dryHand();
       }
     }
+    if (clear && !this.inTub) this.hookOnly = false;
     // Fist with the rice still on the rice hand: it rounds up.
     if (this.hasRice && hand.fistStart && state.holding === Held.Rice) this.shariLevel = Math.max(this.shariLevel, 1);
   }
 
+  /** The index and the middle fingertip in the tezu bowl (the owner, 2026-12-30). */
+  private atTezu(hand: HandReader): boolean {
+    const bowl = stations.get(StationKind.Tezu);
+    return !!bowl && this.inBowl(hand.indexTip, bowl.pos) && this.inBowl(hand.middleTip, bowl.pos);
+  }
+
+  private inBowl(tip: Vector3, bowl: Vector3): boolean {
+    // A station's place is at its top: here the rim.
+    const up = tip.y - bowl.y;
+    return Math.hypot(tip.x - bowl.x, tip.z - bowl.z) < TEZU_RADIUS && up < TEZU_OVER_RIM && up > -0.1;
+  }
+
+  /** Over the ohitsu or down in it, however deep (the station's zone stops 5 cm under the rice). */
+  private overTub(palm: Vector3): boolean {
+    const tub = stations.get(StationKind.RiceTub);
+    return !!tub && Math.hypot(palm.x - tub.pos.x, palm.z - tub.pos.z) <= tub.radius && palm.y < tub.pos.y + tub.above;
+  }
+
+  /** The rice hand is back over the ohitsu with its rice, and opens (or comes open and goes down into it). */
+  private riceGoesBack(hand: HandReader, overTub: boolean, delta: number): boolean {
+    if (!overTub) {
+      this.riceAway = true;
+      this.backHook = this.backTime = this.backLow = 0;
+      return false;
+    }
+    if (!this.riceAway) return false;
+    this.backHook = Math.max(this.backHook, hand.hookDeg);
+    this.backTime = this.backHook - hand.hookDeg >= RICE_BACK_DEG ? this.backTime + delta : 0;
+    this.backLow = hand.hookDeg <= RICE_OPEN_DEG && hand.palm.y < TUB_REACH_Y ? this.backLow + delta : 0;
+    return this.backTime >= RICE_BACK_SECONDS || this.backLow >= TUB_STAY_SECONDS;
+  }
+
+  /** The rice goes back into the ohitsu: the hand is empty, still wet; none of the shari is used. */
+  private riceBack(state: (typeof chef.hands)[0]): void {
+    this.hasRice = this.inTub = false;
+    this.hookOnly = true;
+    state.holding = Held.None;
+    this.rice.visible = false;
+    this.judges[0] = Judge.None;
+    this.entity.setValue(Piece, 'judgeRice', Judge.None);
+    if (this.stage === NigiriStage.Rice) this.setStage(NigiriStage.Neta);
+    playRustle();
+    feedback.flash(StationKind.RiceTub, COLOR_DONE);
+    coach.done('riceBack');
+    console.log('[Piece] rice back into the ohitsu');
+  }
+
   private takeRice(state: (typeof chef.hands)[0], how: string): void {
     this.hasRice = true;
+    this.riceAway = false;
     state.holding = Held.Rice;
     // A new loose lump from the tub.
     this.rice.scale.set(1, 1, 1);
@@ -412,7 +533,10 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
     if (!riceHand.pinchEnd && riceHand.tracked) return;
     chef.hands[chef.riceSide].holding = Held.None;
     // Opening the fingers moves the grasp point by some centimetres: the piece is let go where it was held just before.
-    if (overStation(riceHand.pinchPoint(this.tmp), StationKind.Geta)) {
+    if (this.nearGeta(riceHand.pinchPoint(this.tmp))) {
+      this.early = !service.order;
+      this.askedItem = null;
+      this.faceCustomer();
       this.setStage(NigiriStage.Placed);
       feedback.flash(StationKind.Geta, COLOR_DONE);
       coach.done('place');
@@ -423,6 +547,30 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
       chef.hands[chef.netaSide].holding = Held.Neta;
       this.setStage(NigiriStage.Done);
     }
+  }
+
+  /**
+   * On the geta a piece turns to the customer by itself, however the hand held
+   * it (the owner, 2026-12-30): straight across for a new one, on the diagonal
+   * once the hand they eat with is known. A roll's row lies straight.
+   */
+  private faceCustomer(): void {
+    const diagonal = service.customerLeftHanded ? -DIAGONAL_DEG : DIAGONAL_DEG;
+    this.pieceYaw = this.kind === 'maki' ? 0 : service.customerHandKnown ? diagonal : 90;
+  }
+
+  /**
+   * Let go of about at the geta: over it, or nearer to it than to the hand the
+   * piece was made on. The chef may have little room to reach out in (the
+   * owner, 2026-12-30), and a finished piece goes nowhere else. Near that
+   * hand it was a slip of the fingers.
+   */
+  private nearGeta(at: Vector3): boolean {
+    if (overStation(at, StationKind.Geta)) return true;
+    const geta = stations.get(StationKind.Geta);
+    if (!geta) return false;
+    const palm = hands.all[chef.netaSide].palm;
+    return Math.hypot(at.x - geta.pos.x, at.z - geta.pos.z) < Math.hypot(at.x - palm.x, at.z - palm.z);
   }
 
   /** The tsume brush (src/tsume-system.ts) stroked over a finished nigiri, in the hand or on the geta: the glaze goes on. */
@@ -445,8 +593,11 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
   }
 
   private updatePlaced(riceHand: HandReader, delta: number): void {
+    // Carried to the geta and let go: that is the serving, at once (the owner, 2026-12-30). Only a piece still
+    // wanting its tsume waits there for the brush; it may be picked up again, or sent as it is with a fist.
+    if ((!progress.tsumeWanted || this.tsumed) && this.asked()) return this.serve();
     this.updatePickUp(riceHand);
-    if (this.stage !== NigiriStage.Placed) return;
+    if (this.stage !== NigiriStage.Placed || !service.order) return;
     let confirming = false;
     for (const hand of hands.all) {
       if (hand.tracked && hand.fist && overStation(hand.palm, StationKind.Geta)) confirming = true;
@@ -458,7 +609,19 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
     }
   }
 
-  private serve(): void {
+  /** The customer wants it now. One made before any order lies on the geta till the order that fits it comes (or it is picked up). */
+  private asked(): boolean {
+    const item = service.order?.item ?? null;
+    if (!this.early || !item) return !this.early;
+    if (item !== this.askedItem) {
+      this.askedItem = item;
+      this.askedFits = this.result().itemOk;
+    }
+    return this.askedFits;
+  }
+
+  /** The piece as it is now, held against the order as it is now. */
+  private result(): PieceResult {
     const active = this.active!;
     const order = service.order;
     const result: PieceResult = {
@@ -468,10 +631,6 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
       wasabiOk: !!order && order.wasabi === (this.wasabi === 'neta'),
       tsumeOk: (this.kind === 'nigiri' && TSUME_NETA.includes(this.netaId)) === this.tsumed,
       prawnBoil: this.kind === 'nigiri' && this.netaId === 'BoiledPrawn' ? prawn.lastBoil : null,
-      headOk: true,
-      angleOk: true,
-      skinOk: true,
-      hospitalityOk: true,
       freshness:
         this.cutAge <= FRESH_SECONDS ? 1 : Math.max(0, 1 - (this.cutAge - FRESH_SECONDS) / (STALE_SECONDS - FRESH_SECONDS)),
       handsDirty: chef.hands[0].needsWash || chef.hands[1].needsWash,
@@ -482,6 +641,12 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
       knifeDull: chef.knifeDull,
     };
     active.score(result);
+    return result;
+  }
+
+  private serve(): void {
+    const order = service.order;
+    const result = this.result();
     chef.soapDuringService = false;
     chef.knifeUnwiped = false;
     chef.clothWithNeta = false;
@@ -510,7 +675,7 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
   }
 
   private resetPiece(): void {
-    this.hasNeta = this.netaHeld = this.hasRice = false;
+    this.hasNeta = this.netaHeld = this.netaPassing = this.hasRice = false;
     this.tsumed = false;
     this.tsumeRub.reset();
     this.wasabi = 'none';
@@ -616,23 +781,35 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
   /** Where the piece is this frame; the kind places its own parts, the rice follows the rice hand until it is on. */
   private layout(): void {
     const riceHand = hands.all[chef.riceSide];
-    const netaHand = hands.all[chef.netaSide];
+    // The hand the piece lies on: the neta hand, or the rice hand that has just taken the neta.
+    const holder = hands.all[this.netaPassing ? chef.riceSide : chef.netaSide];
     this.qYaw.setFromAxisAngle(UP, (this.pieceYaw * Math.PI) / 180);
     let inPalm = false;
+    let steadied = true;
     if (this.stage === NigiriStage.Carried) {
       this.piece.position.copy(riceHand.grasp);
     } else if (this.stage === NigiriStage.Placed) {
       const geta = stations.get(StationKind.Geta)!;
       this.piece.position.set(geta.pos.x, geta.pos.y + 0.004, geta.pos.z);
     } else if (this.netaHeld) {
-      // On the neta hand's palm, whichever way it faces, tipped with it.
-      this.piece.position.copy(netaHand.palmSurface).addScaledVector(netaHand.palmNormal, ON_PALM);
+      // On that hand's palm, whichever way it faces, tipped with it.
+      this.piece.position.copy(holder.palmSurface).addScaledVector(holder.palmNormal, ON_PALM);
       inPalm = true;
     } else if (this.hasNeta) {
       this.piece.position.copy(this.netaOnBoard);
+      steadied = false;
+    } else steadied = false;
+    if (this.stage === NigiriStage.Placed) steadied = false;
+    if (steadied) {
+      // In a hand: the hand's tremble is taken out of what lies on it. The turn (qYaw) is the player's own, and is not slowed.
+      this.pieceQ.copy(inPalm ? holder.palmTilt : IDENTITY);
+      this.steady.update(this.piece.position, this.pieceQ, this.frame);
+      this.piece.position.copy(this.steady.position);
+      this.piece.quaternion.multiplyQuaternions(this.steady.quaternion, this.qYaw);
+    } else {
+      this.steady.reset();
+      this.piece.quaternion.copy(this.qYaw);
     }
-    if (inPalm) this.piece.quaternion.multiplyQuaternions(netaHand.palmTilt, this.qYaw);
-    else this.piece.quaternion.copy(this.qYaw);
     this.piece.updateMatrixWorld();
     this.piece.getWorldPosition(this.focus);
 
@@ -646,7 +823,9 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
       // Rice on its own palm: placed in world space through the piece group,
       // its flat side (the origin) on the palm, tipped with the palm.
       this.piece.worldToLocal(this.rice.position.copy(riceHand.palmSurface).addScaledVector(riceHand.palmNormal, ON_PALM));
-      this.qRice.multiplyQuaternions(riceHand.palmTilt, this.qYaw);
+      // A slice still on the board lies slantwise, as it was cut: that is not the rice's turn.
+      this.qRice.copy(riceHand.palmTilt);
+      if (this.netaHeld || !this.hasNeta) this.qRice.multiply(this.qYaw);
       this.rice.quaternion.copy(this.piece.quaternion).invert().multiply(this.qRice);
       this.riceTilted = true;
     }
@@ -682,6 +861,7 @@ export class PieceSystem extends createSystem({}) implements PieceCore {
     progress.stage = this.stage;
     progress.hasNeta = this.hasNeta;
     progress.netaHeld = this.netaHeld;
+    progress.netaPassing = this.netaPassing;
     progress.hasRice = this.hasRice;
     progress.wasabi = this.wasabi;
     progress.tsumeWanted = this.kind === 'nigiri' && this.hasNeta && TSUME_NETA.includes(this.netaId);

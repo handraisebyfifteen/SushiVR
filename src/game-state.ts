@@ -26,8 +26,15 @@ export const chef = {
     { dirt: 0, needsWash: true, needsTowel: false, wet: false, holding: Held.None },
     { dirt: 0, needsWash: true, needsTowel: false, wet: false, holding: Held.None },
   ] as [HandState, HandState],
-  /** Soap is on the hands (opening wash) or was used during service. */
+  /** Soap is on the hands, till they are washed. */
   soaped: false,
+  /**
+   * The wash waited for is one with soap. The shop's rule (the owner,
+   * 2026-12-31): soap before the work, after it, and on coming back from
+   * outside the kitchen (nothing in the game leads out of it yet); while
+   * working, water only.
+   */
+  soapDue: true,
   soapDuringService: false,
   open: false,
   boardDirt: 0,
@@ -48,6 +55,8 @@ export const chef = {
   facingBack: false,
   /** Where the chef is: on the stool at the bar, or a step back at the work table or the range (the morning prep). */
   at: 'seat' as Place,
+  /** The spot the head is nearest to: walked to, or stepped to by pointing (src/place-system.ts). */
+  stands: 'seat' as Place,
   /** Side index of the rice hand and the neta hand (swapped for a left-handed chef, src/handedness.ts). */
   riceSide: (handedness.left ? 0 : 1) as Side,
   netaSide: (handedness.left ? 1 : 0) as Side,
@@ -57,6 +66,11 @@ onHandsChanged(() => {
   chef.riceSide = handedness.left ? 0 : 1;
   chef.netaSide = handedness.left ? 1 : 0;
 });
+
+/** The chef is where this place's work is in reach: stepped there by pointing, or walked there (the owner, 2026-12-31, stood at the sink and was still told to point at it). */
+export function isAt(place: Place): boolean {
+  return chef.stands === place || (place === 'seat' && chef.at === 'seat');
+}
 
 /** True while a hand carries food, the knife or the finished piece (the wet cloth and the board may travel to the sink). */
 export function holdingAnything(): boolean {
@@ -120,6 +134,8 @@ export const progress = {
   stage: 'None' as string,
   hasNeta: false,
   netaHeld: false,
+  /** The neta (or the inari's pouch) was taken with the rice hand and is still on it: it goes over to the neta hand. */
+  netaPassing: false,
   /**
    * Gunkan (made on the board): the rice in the hand has had its squeeze, the
    * shari is on the board, a nori strip is in the neta hand's pinch, the rice
@@ -156,6 +172,9 @@ export const progress = {
   /** performance.now() of the current metronome's first beat, 0 when none. */
   beatOrigin: 0,
   sakuAt: new Vector3(),
+  /** The saku's cut line (world, on top of its middle), and which way the knife's tip points along it (degrees, as HandReader.yawDeg). */
+  cutAt: new Vector3(),
+  cutYaw: 0,
   /** The case slot of the saku on the board. */
   sakuHome: new Vector3(),
   sliceAt: new Vector3(),
@@ -212,9 +231,16 @@ export const prep = {
   washedAfter: false,
   /** What the next step says (the master's word for a cut or a pull). */
   say: '',
+  /** For the guide card: the fish being worked on (PrepId; '' when none), what its step after this says, and how many of its steps are done, of how many. */
+  fish: '',
+  sayNext: '',
+  stepAt: 0,
+  stepCount: 0,
   /** The next guide line runs across the board (X) instead of toward the chef, or flat along the board (a shave). */
   guideAcross: false,
   guideLow: false,
+  /** It runs flat along the backbone: which way along X, from the neck to the tail (0: it does not). */
+  guideBone: 0,
   /** Burners still lit (the gas range): the bar does not open with the fire on. */
   burnersOn: 0,
   /** Something of the range's work lies on the board (the bonito belly): no fish goes on it meanwhile. */
@@ -236,6 +262,8 @@ export const prep = {
   materialAt: new Vector3(),
   guideAt: new Vector3(),
   guideLength: 0,
+  /** The next turn is end over end, by the tail. */
+  turnEnds: false,
   /** ...the two parts the hands pull apart (neta hand, rice hand)... */
   pullNeta: new Vector3(),
   pullRice: new Vector3(),
@@ -251,29 +279,36 @@ export const prep = {
   /** The noren at the entrance, hung inside until the bar opens. */
   norenAt: new Vector3(),
   // Stage 4: the whole fish, washed at the sink (水洗い).
-  /** Where the next step is done: on the manaita, or on the wash board at the sink. */
-  where: 'board' as 'board' | 'sink',
+  /** Where the next step is done: on the manaita at the bar, on the fish's board on the work table, or in the sink (its one wash). */
+  where: 'board' as 'board' | 'table' | 'sink',
   /** Where the next material to take lies, and where it goes. */
-  takeFrom: 'ice' as 'ice' | 'fish' | 'wash',
-  takeTo: 'board' as 'board' | 'wash' | 'pot',
-  /** A hand carries a material (from a box or the wash board). */
+  takeFrom: 'ice' as 'ice' | 'fish' | 'work' | 'sink',
+  takeTo: 'board' as 'board' | 'work' | 'sink' | 'pot',
+  /** A hand carries a material (from a box, the fish's board or the sink). */
   materialHeld: false,
   /** Where the next product goes (the case, the ice, its curing tray), and a hand carries it. */
   stockTo: 'case' as 'case' | 'ice' | 'cure',
   productHeld: false,
-  /** Something at the sink wants the chef there (a fish to wash, its scraps). */
+  /** Something at the sink wants the chef there (a fish to wash). */
   sinkWanted: false,
-  /** A fish lies on the wash board over the basin: hands there are working on it, not washing. */
+  /** A hand carries a scrap, or a sheet of kitchen paper. */
+  scrapHeld: false,
+  paperHeld: false,
+  /** A fish is being washed in the basin: hands there are working on it, not washing. */
   washBusy: false,
-  /** The wash board's middle, the spot to rub under the tap, the sink's trash bin. */
-  washAt: new Vector3(),
+  /** The work table's front is the fish's: one is worked on its board there, or left its scraps there. */
+  tableBusy: false,
+  /** The fish's board lies on the work table. */
+  workBoardOut: false,
+  /** The palm brush for that wash: its place, and whether it is in a hand. */
+  brushAt: new Vector3(),
+  brushHeld: false,
+  /** The spot to scrub under the tap, the back row's trash bin. */
   rinseAt: new Vector3(),
   sinkBinAt: new Vector3(),
-  /** The tools' grips and whether each is in a hand: the scaler, the deba (sink), the tweezers (board). */
-  scalerAt: new Vector3(),
+  /** The tools' grips and whether each is in a hand: the deba (sink), the tweezers (board). */
   debaAt: new Vector3(),
   tweezersAt: new Vector3(),
-  scalerHeld: false,
   debaHeld: false,
   tweezersHeld: false,
   /** The pin bones still in the fillet (world tips), for the tweezers. */
@@ -339,6 +374,8 @@ export type CureNext = 'bed' | 'salt' | 'rinse' | 'back' | 'move' | 'out' | 'cas
  * enamel container of vinegar. Published by src/cure-system.ts each frame.
  */
 export const cure = {
+  /** The bowl of water stands in the basin. */
+  waterOut: false,
   /** Something there wants the chef (salt, a rinse, the fish moved on, taking them out). */
   wanted: false,
   next: null as CureNext | null,
@@ -420,6 +457,8 @@ export const tap = {
   tried: false,
   /** The lever's grip (world). */
   leverAt: new Vector3(),
+  /** What the arm is swung aside for, while no water is wanted: the big board stood to drain. */
+  clearOfBoard: false,
   wash(): boolean {
     if (!tap.on) tap.tried = true;
     return tap.on;
@@ -465,6 +504,8 @@ export const tamago = {
   /** A hand holds the salt or sugar jar. */
   jarHeld: false,
   bowlHeld: false,
+  /** The suribachi is out of its cupboard: the work table's back corner is its place. */
+  bowlOut: false,
   /** The oil pot's knob (on the food shelf, or in hand); the lid's bar (on its hook, in hand, on the pan); the tamago (in the pan or on its lid). */
   oilAt: new Vector3(),
   lidAt: new Vector3(),
@@ -577,6 +618,11 @@ export const nakago = {
 export function nakagoWanted(): boolean {
   return prep.active && nakago.left > 0 && (nakago.held !== null || nakago.ready);
 }
+/** The rice has the work table: turned out into the hangiri, till the ohitsu is back on its stand. */
+export function riceOnTable(): boolean {
+  return shari.tubOnTable || shari.step === 'vinegar' || shari.step === 'cut' || shari.step === 'scoop' || shari.step === 'return';
+}
+
 /** The knife wants the stone: in the morning, once the board is washed and back (the scraps gone), before the noren. */
 export function sharpenWanted(): boolean {
   return prep.active && !sharpen.doneToday && prep.done && prep.scrapsLeft === 0 && prep.boardWashed && nakago.left === 0;
@@ -595,6 +641,19 @@ export function prepReady(): boolean {
 /** The kind of the current order (nigiri, gunkan...), or null. */
 export function orderKind(): PieceKind | null {
   return service.order ? MENU[service.order.item].kind : null;
+}
+
+/** The piece being made, or else the order, is one that nori goes on: only then is the nori tin worked. */
+export function usesNori(): boolean {
+  const kind = progress.kind ?? orderKind();
+  return kind === 'gunkan' || kind === 'maki';
+}
+
+/** The next thing the neta hand takes is nori: at the tin it is at the tin, not at the case behind it. */
+export function noriTurn(): boolean {
+  const kind = progress.kind ?? orderKind();
+  if (kind === 'maki') return !progress.matNori;
+  return kind === 'gunkan' && progress.shariDown && !progress.wrapped;
 }
 
 /** The order takes this neta as its topping (either one, for a pair of pieces); true with no order. */

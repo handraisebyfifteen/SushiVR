@@ -1,7 +1,7 @@
 import { Group, Mesh, type Vector3 } from '@iwsdk/core';
 import { coach } from '../coach.js';
 import { COLOR_DONE, feedback } from '../feedback.js';
-import { chef, orderKind, progress, service } from '../game-state.js';
+import { chef, orderKind, progress, service, type Side } from '../game-state.js';
 import type { HandReader } from '../hand-reader.js';
 import { hands } from '../hands.js';
 import { useShari } from '../pantry.js';
@@ -48,13 +48,12 @@ export class InariAssembly implements Assembly {
     this.reset();
   }
 
-  /** A pouch from the case onto the neta hand. False if another piece is in progress. */
-  take(): boolean {
+  /** A pouch from the case onto the hand that took it. False if another piece is in progress. */
+  take(side: Side): boolean {
     if (!this.core.begin('inari')) return false;
     this.ageHeld = true;
-    this.core.netaHeld = true;
+    this.core.holdNeta(side);
     this.core.netaId = 'InariAge';
-    chef.hands[chef.netaSide].holding = Held.Neta;
     this.core.setStage(InariStage.Age);
     coach.done('takeAge');
     console.log('[Inari] a pouch on the fingers');

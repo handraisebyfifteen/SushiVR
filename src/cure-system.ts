@@ -16,7 +16,9 @@ import {
   SABA_TRAY_Z,
   SALT_BOWL_X,
   SALT_BOWL_Z,
+  SINK_BASIN_FLOOR,
   SINK_BASIN_X,
+  SINK_BASIN_Z,
   SINK_FRONT_RIM,
   SINK_TOP,
   SPOUT_Y,
@@ -28,8 +30,6 @@ import {
   VINEGAR_POT_W,
   VINEGAR_POT_X,
   VINEGAR_POT_Z,
-  WASH_BOARD_TOP,
-  WASH_BOARD_Z,
   WATER_BOWL_R,
   WATER_BOWL_X,
 } from './layout.js';
@@ -143,7 +143,7 @@ const SKIP_INSIDE = 0.002;
 const CURE_READY_MINUTES = 6;
 /** A pinch this close takes salt, the salter's rim (generous: the pinch point moves as the fingers close). */
 const TAKE = 0.1;
-/** The tap's water falls here (world): over the basin's front, in front of the wash board's spout. */
+/** The tap's water falls here (world): over the basin's front. */
 const TAP = new Vector3(SINK_BASIN_X, SPOUT_Y, SPOUT_Z);
 const UNDER_TAP = 0.13;
 /** A salt cell counts as white from this much salt (its alpha). */
@@ -192,7 +192,7 @@ export class CureSystem extends createSystem({
   private batches: Batch[] = [];
   private bowl: Group | null = null;
   private water: Group | null = null;
-  private readonly waterHome = new Vector3(WATER_BOWL_X, WASH_BOARD_TOP, WASH_BOARD_Z);
+  private readonly waterHome = new Vector3(WATER_BOWL_X, SINK_BASIN_FLOOR, SINK_BASIN_Z);
   private pot: Group | null = null;
   private readonly potHome = new Vector3(VINEGAR_POT_X, SINK_TOP, VINEGAR_POT_Z);
   private potBy: FishId | null = null;
@@ -301,8 +301,8 @@ export class CureSystem extends createSystem({
     }
     if (b.state !== (b.id === 'Kohada' ? 'bedded' : 'empty')) return false;
     b.parts = parts;
-    // The kohada in a row, overlapping, skin up (as the owner lays them, opened or draining); the saba turned head left.
-    b.saved.salt = b.id === 'Kohada' ? this.rows(b.salter, parts, [0], -0.06, 0.017, 0.0035) : this.settle(b.salter, parts, b.W, b.D, true);
+    // The kohada in a row, overlapping, skin up (as the owner lays them, opened or draining); the saba as they lay on their board, head left.
+    b.saved.salt = b.id === 'Kohada' ? this.rows(b.salter, parts, [0], -0.06, 0.017, 0.0035) : this.settle(b.salter, parts, b.W, b.D);
     this.box.makeEmpty();
     for (const p of parts) this.box.expandByObject(p, true);
     b.top.position.y = this.box.max.y - b.home.y + 0.0015;
@@ -417,6 +417,7 @@ export class CureSystem extends createSystem({
     // The bowl of water stands in the sink from the kohada's salting till they come out of it.
     const kohada = this.batches.find((b) => b.id === 'Kohada');
     if (this.water) this.water.visible = !!kohada && (kohada.state === 'salted' || kohada.state === 'soaked' || this.fishHand?.from === 'water');
+    cure.waterOut = !!this.water?.visible;
     const aji = this.batches.find((b) => b.id === 'Aji');
     if (aji) this.placeAjiTray(aji);
     // The vinegar is out unless the aji's tray stands in its place (and only when something is to be vinegared).
@@ -974,6 +975,7 @@ export class CureSystem extends createSystem({
       for (const p of b.parts) p.visible = false;
     }
     for (const o of [this.bowl, this.pot, this.water]) if (o) o.visible = false;
+    cure.waterOut = false;
     this.batches = [];
     // Kept from re-building: nothing is delivered after the opening.
     this.built = true;

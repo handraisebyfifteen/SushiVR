@@ -32,8 +32,8 @@ import { seg, seg2 } from './detail.js';
  * enamel containers kept for it, on the drainboard beside the sink, on the
  * day.
  *
- * The kohada, the owner's way: eight small whole fish, loose on the wash
- * board (not laid out in rows), and a bowl of ice beside them. Many of the
+ * The kohada, the owner's way: eight small whole fish, loose on the
+ * board beside the sink (not laid out in rows), and a bowl of ice beside them. Many of the
  * same fish are done a stage at a time, each fish on its own (a sushi bar's
  * small space): each fish to the middle, head left and belly toward the
  * chef, its head cut off, and onto the ice; once every head is off, each
@@ -324,7 +324,7 @@ export function kohadaRow(size = 1): PrepMaterialLook {
     return [`K${i}`, `K${i}Trim`, `K${i}Open`, `K${i}Spine`, ...(finOn[i] ? [`F${i}`] : []), ...(withHead ? [`H${i}`] : [])].map((n): Shift => [n, d.x, d.z, d.y]);
   };
   const all = (prefix: string, suffix = ''): string[] => fishes.map((i) => `${prefix}${i}${suffix}`);
-  const steps: PrepStep[] = [{ kind: 'scale', part: 'Scales', show: ['Bowl'], shift: move(0, SPOT, true), say: 'Scaler: the scales off, tail to head', sink: true }];
+  const steps: PrepStep[] = [{ kind: 'scale', part: 'Scales', show: ['Bowl'], shift: move(0, SPOT, true), say: 'The scales off with the knife, tail to head', back: true }];
   // Every head first: each fish in the middle, the head off behind the gill, the fish onto the ice.
   for (const i of fishes) {
     const last = i === N - 1;
@@ -333,7 +333,7 @@ export function kohadaRow(size = 1): PrepMaterialLook {
       kind: 'cut', axis: 'z', at: SPOT.x + GILL * s, mid: SPOT.z, len: 0.05,
       shift: [[`H${i}`, h.x, h.z, h.y], ...move(i, iceAt(i)), ...(last ? move(0, SPOT) : move(i + 1, SPOT, true))],
       ...(last ? { hide: all('H'), show: ['HeadPile'], scrap: ['HeadPile'] } : {}),
-      say: `Head off behind the gill, onto the ice (${i + 1} of ${N})`, sink: true,
+      say: `Head off behind the gill, onto the ice (${i + 1} of ${N})`, back: true,
     });
   }
   // Then each off the ice in turn (the owner: fin, belly, guts; a kohada is not slit): its dorsal fin cut off along
@@ -346,12 +346,12 @@ export function kohadaRow(size = 1): PrepMaterialLook {
     steps.push({
       kind: 'cut', axis: 'x', at: SPOT.z - 0.0195 * s, mid: SPOT.x + 0.004 * s, len: 0.04 * s,
       shift: [[`F${i}`, f.x, f.z, f.y]],
-      say: `The dorsal fin off along the back (${i + 1} of ${N})`, sink: true,
+      say: `The dorsal fin off along the back (${i + 1} of ${N})`, back: true,
     });
     steps.push({
       kind: 'cut', axis: 'x', at: SPOT.z + 0.012 * s, mid: SPOT.x + ((GILL + BELLY_END) / 2) * s, len: (BELLY_END - GILL + 0.006) * s,
       hide: [`K${i}`], show: [`K${i}Trim`, `B${i}`],
-      say: `The belly cut off (${i + 1} of ${N})`, sink: true,
+      say: `The belly cut off (${i + 1} of ${N})`, back: true,
     });
     steps.push({
       kind: 'cut', axis: 'x', at: SPOT.z + 0.006 * s, mid: SPOT.x + (GILL + 0.014) * s, len: 0.024 * s, low: true,
@@ -359,22 +359,22 @@ export function kohadaRow(size = 1): PrepMaterialLook {
       show: last ? ['GutsPile'] : [`G${i}`],
       shift: [...move(i, heapAt(i, s)), ...(last ? [] : move(i + 1, SPOT))],
       ...(last ? { scrap: ['GutsPile'] } : {}),
-      say: `The guts out with the knife's tip (${i + 1} of ${N})`, sink: true,
+      say: `The guts out with the knife's tip (${i + 1} of ${N})`, back: true,
     });
   }
   // Washed together, then back on the ice (the first one to the middle for the board).
   steps.push({
     kind: 'rinse', at: new Vector3(0.14, T, 0), shift: [...move(0, SPOT), ...fishes.slice(1).flatMap((i) => move(i, iceAt(i)))],
-    say: 'Wash them under the tap, then back on the ice', sink: true,
+    say: 'Scrub them with the palm brush, under the tap', back: true,
   });
-  // On the board: every fish opened from the belly (each off the ice to the middle, opened onto the right), then every backbone out.
+  // Back on their board: every fish opened from the belly (each off the ice to the middle, opened onto the right), then every backbone out.
   const mid = SPOT.x + (GILL + L / 2) * s;
   for (const i of fishes) {
     const last = i === N - 1;
     steps.push({
       kind: 'cut', axis: 'x', at: SPOT.z + 0.011 * s, mid, len: L * s, hide: [`K${i}Trim`, ...(last ? ['Bowl'] : [])], show: [`K${i}Open`, `K${i}Spine`],
       shift: [...move(i, openedAt(i)), ...(last ? move(0, SPOT) : move(i + 1, SPOT))],
-      say: `Open it from the belly (${i + 1} of ${N})`,
+      say: `Open it from the belly (${i + 1} of ${N})`, back: true,
     });
   }
   for (const i of fishes) {
@@ -383,7 +383,7 @@ export function kohadaRow(size = 1): PrepMaterialLook {
       kind: 'cut', axis: 'x', at: SPOT.z, mid, len: (L - 0.006) * s, low: true, hide: [`K${i}Spine`],
       shift: [...move(i, doneAt(i)), ...(last ? [] : move(i + 1, SPOT))],
       ...(last ? { show: ['Spines'], scrap: ['Spines'] } : {}),
-      say: `Shave the backbone out (${i + 1} of ${N})`,
+      say: `Shave the backbone out (${i + 1} of ${N})`, back: true,
     });
   }
   const open = all('K', 'Open');
@@ -393,9 +393,8 @@ export function kohadaRow(size = 1): PrepMaterialLook {
     halfWidth: 0.12,
     top: T,
     alongX: true,
-    boardAt: [-0.06, 0.02],
-    pileAt: [0.32, 0.14],
-    // Taken from the wash board by the bowl (the fish on its ice).
+    workAt: [0, 0.032],
+    // Taken to the sink and back by the bowl (the fish on its ice).
     takeAt: [BOWL_X, 0],
     steps,
     // Taken up by the front one of the done (the first part gives the pick point), clear of the tweezers on the board's back row.

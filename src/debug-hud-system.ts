@@ -97,6 +97,7 @@ export class DebugHudSystem extends createSystem({
             h.needsWash = h.needsTowel = h.wet = false;
             h.dirt = 0;
           }
+          chef.soapDue = false;
           chef.open = true;
           if (prep.active) {
             prep.active = false;
@@ -160,7 +161,7 @@ export class DebugHudSystem extends createSystem({
         const part = (side: number) => {
           const e = caseApi.hovered[side];
           if (!e) return '-';
-          return `${NETA[caseApi.neta(e)].name} ${e.getValue(CaseItem, 'remaining')} left${caseApi.wrongHand[side] ? ' (other hand)' : caseApi.ready[side] ? '' : ' (door shut)'}`;
+          return `${NETA[caseApi.neta(e)].name} ${e.getValue(CaseItem, 'remaining')} left${caseApi.ready[side] ? '' : ' (door shut)'}`;
         };
         return `Case: L ${part(0)}  R ${part(1)}`;
       },

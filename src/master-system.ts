@@ -13,7 +13,7 @@ import {
 import { coach, type Grade, type MistakeKey, type StepKey, type StockWarning } from './coach.js';
 import { debugLines } from './debug.js';
 import { fishOrder } from './fish-order.js';
-import { chef, cupboard, cure, day, holdingAnything, nakago, nakagoWanted, orderKind, orderNeta, type Place, prep, progress, range, service, prawn, shari, sharpen, sharpenWanted, staff, tamago, tap, tea, tsume } from './game-state.js';
+import { chef, cupboard, cure, day, holdingAnything, nakago, nakagoWanted, orderKind, orderNeta, type Place, prep, progress, range, service, prawn, shari, sharpen, sharpenWanted, staff, tamago, tap, tea, tsume, isAt } from './game-state.js';
 import { BACK_ROW_Z, DRAIN_SPOT_X, FOOD_SHELF_X, FOOD_SHELF_Z, RANGE_HEIGHT, SINK_BASIN_X, SINK_TOP, STOVE_X, WORKTABLE_X } from './layout.js';
 import { handedness, sideSign, sideX } from './handedness.js';
 import { hands } from './hands.js';
@@ -21,22 +21,31 @@ import { CORE_FROM, MENU, NETA } from './menu.js';
 import { playClack } from './sfx.js';
 import { type Kind, overStation, stations } from './station-system.js';
 import { CaseItem, Held, Master, StationKind } from './sushi-components.js';
-import { makeTextSprite, makeTurnArrowSprite } from './text-sprites.js';
+import { makeNoteSprite, makeSideArrowSprite, makeTextSprite, makeTurnArrowSprite } from './text-sprites.js';
 import {
+  MASTER_AT_ONCE_SECONDS,
   MASTER_DEMO_DELAY_SECONDS,
   MASTER_FIRST_HINT_SECONDS,
+  MASTER_GOAL_AFTER_SECONDS,
+  MASTER_GOAL_SECONDS,
   MASTER_HINT_IDLE_SECONDS,
   MASTER_LEARNED_COUNT,
+  MASTER_WORD_IN_DEG,
+  MASTER_WORD_OUT_DEG,
   MASTER_WORD_SECONDS,
   TEMPO_MS,
 } from './tuning.js';
 import { display } from './display-settings.js';
+import { aimOf, carryKey, guideCardOn, MISTAKES_JA } from './guide-words.js';
+import { phoneApi } from './phone-system.js';
+import { PREP, type PrepId } from './prep.js';
+import { stage, stageGoal } from './stage.js';
 
 /** Fixed words for each step; takeSaku and place depend on the order. */
 const STEP_WORDS: Record<StepKey, string> = {
   turnBack: 'Turn around: behind you',
   turnFront: 'Turn back to the bar',
-  soap: 'Soap first',
+  soap: 'Soap: press the pump, left hand under it',
   washHands: 'Both hands under the water',
   tapOn: 'Open the tap: lift the lever',
   tapOff: 'Shut the tap',
@@ -47,21 +56,23 @@ const STEP_WORDS: Record<StepKey, string> = {
   takeSaku: 'Take the fish',
   returnSaku: 'Put it back',
   holdKnife: 'Grip the knife',
-  cut: 'Pull along the line',
+  cut: 'Other hand on it, pull to your chest',
   wipeKnife: 'Wipe the blade',
   putKnife: 'Set the knife down',
   takeNeta: 'Pick up the slice',
-  tezu: 'Tezu first',
-  rice: 'Hook the rice',
+  passNeta: 'Hands together: onto the other palm',
+  tezu: 'Tezu first: two fingertips in',
+  rice: 'Scoop up the rice',
+  riceBack: 'Rice back: open over the ohitsu',
   wasabi: 'Dab the wasabi',
   join: 'Hands together',
-  touch1: 'Press on the beat',
+  touch1: 'First press, on the beat',
   flip: 'Roll it over',
-  touch2: 'Press on the beat',
+  touch2: 'Second press, on the beat',
   rotate: 'Turn it clockwise',
-  touch3: 'Press on the beat',
-  place: 'Geta: on the diagonal',
-  serve: 'Hold a fist',
+  touch3: 'Last press, on the beat',
+  place: 'Onto the geta: let go',
+  serve: 'There it goes',
   shapeShari: 'Squeeze the rice',
   setShari: 'Rice on the board, near side',
   takeNori: 'Take a nori strip',
@@ -81,7 +92,7 @@ const STEP_WORDS: Record<StepKey, string> = {
   callFishShop: 'Call the fish shop',
   phoneOn: 'Point at the phone and pinch',
   orderFish: 'Order: pinch what the case needs, then point at the phone',
-  stepDrain: 'Step to the drainboard beside the sink',
+  stepDrain: 'Go to the drainboard: point at it and pinch',
   layCure: 'Into its tray on the drainboard',
   saltCure: 'Salt them till fairly white: pinches from the bowl, over the bare parts',
   rinseCure: 'Rinse the salt off: the tray under the tap',
@@ -89,7 +100,7 @@ const STEP_WORDS: Record<StepKey, string> = {
   cureOut: 'Out of the vinegar, into the case',
   waitCure: 'Get ready at the drainboard',
   panOn: 'The tamago pan: off its hook, onto a free burner',
-  stepShelf: 'Step to the food shelf by the end wall',
+  stepShelf: 'Go to the food shelf: point at it and pinch',
   saltTamago: 'A pinch of salt from the jar on the food shelf, over the suribachi',
   sugarTamago: 'A teaspoon of sugar from its jar on the food shelf, over the suribachi',
   cupboardTamago: 'The cupboard under the sink: slide its door open',
@@ -126,17 +137,19 @@ const STEP_WORDS: Record<StepKey, string> = {
   washNakago: 'Wash the insert under the tap',
   dryNakago: "Dry it with the cloth on the sink's edge",
   rackNakago: "Stack it upside down on the sink's end",
-  stepTable: 'Point at the work table, pinch',
-  stepRange: 'Point at the range, pinch',
-  stepSink: 'Point at the sink, pinch',
-  scaleFish: 'Scaler: scrape tail to head',
-  turnFish: 'Pinch it, lift: turn it over',
-  rinseFish: 'Wash it under the tap',
-  holdDeba: 'Take the deba: a fist',
-  putDeba: 'Deba back: open the hand',
+  stepTable: 'Go to the work table: point at it and pinch',
+  stepRange: 'Go to the stove: point at it and pinch',
+  stepSink: 'Go to the sink: point at it and pinch',
+  scaleFish: 'Scrape the scales off with the knife',
+  turnFish: 'Pinch the tail, over to the other side',
+  rinseFish: 'Scrub it with the palm brush, under the water',
+  holdBrush: 'Take the palm brush beside the basin',
+  putBrush: 'Put the brush back: open your hand',
+  holdDeba: 'The heavy knife (deba): pinch its handle, then hold it in your fist',
+  putDeba: 'Put the deba down: open your hand',
   pullPins: 'Tweezers: pull the pin bones',
   putTool: 'Put it back: let go',
-  stepSeat: 'Point at the board, pinch',
+  stepSeat: 'Back to your seat: point at the board and pinch',
   soakRice: 'Rice in to soak: point, pinch',
   lightRice: 'Light the rice: point, pinch',
   turnOutRice: 'Rice into the hangiri: point, pinch',
@@ -176,15 +189,15 @@ const STEP_WORDS: Record<StepKey, string> = {
 };
 
 /** The steps done under running water, and those between two of them (the tap may stay open). */
-const TAP_STEPS: ReadonlySet<StepKey> = new Set<StepKey>(['washHands', 'rinseCloth', 'washBoard', 'washNakago', 'rinseFish', 'rinseCure', 'wetStone', 'rinseKnife']);
-const TAP_STAYS: ReadonlySet<StepKey> = new Set<StepKey>(['soap', 'sharpen', 'dryNakago', 'rackNakago']);
+const TAP_STEPS: ReadonlySet<StepKey> = new Set<StepKey>(['washHands', 'rinseCloth', 'washBoard', 'washNakago', 'holdBrush', 'rinseFish', 'rinseCure', 'wetStone', 'rinseKnife']);
+const TAP_STAYS: ReadonlySet<StepKey> = new Set<StepKey>(['soap', 'sharpen', 'dryNakago', 'rackNakago', 'putBrush']);
 
 const MISTAKE_WORDS: Record<MistakeKey, string> = {
   needSoap: 'Soap first',
+  soapNoHand: 'Left hand under the nozzle',
   soapInService: 'No soap now',
   washFirst: 'Wash first',
   wrongItem: 'Not that one',
-  wrongHand: 'Other hand',
   knifeUnwiped: 'Wipe the blade',
   dullEdge: 'The edge caught: draw it again',
   tapShut: 'No water: open the tap',
@@ -202,12 +215,25 @@ const WARNING_WORDS: Record<StockWarning, string> = {
 
 /** Steps that happen on the piece in the chef's hands: words go above the piece. */
 const PIECE_STEPS = new Set<StepKey>([
-  'join', 'touch1', 'flip', 'touch2', 'rotate', 'touch3', 'wasabi', 'pinNori', 'wrapNori', 'stuffAge', 'closeAge',
+  'passNeta', 'join', 'touch1', 'flip', 'touch2', 'rotate', 'touch3', 'wasabi', 'pinNori', 'wrapNori', 'stuffAge', 'closeAge',
   'spreadRice', 'rollMaki', 'squeezeRoll',
 ]);
 const TURN_STEPS = new Set<StepKey>(['turnBack', 'turnFront']);
+/** The prep's work on a fish: each has words of its own (prep.say), learned one by one. */
+const SAID_STEPS: ReadonlySet<StepKey> = new Set<StepKey>(['cutPrep', 'pullPrep', 'scaleFish', 'turnFish', 'rinseFish', 'pullPins']);
+/** Chosen from afar: a pointing hand shows how. */
+const POINT_STEPS: ReadonlySet<StepKey> = new Set<StepKey>(['stepTable', 'stepRange', 'stepSink', 'stepDrain', 'stepShelf', 'stepSeat', 'phoneOn', 'callFishShop']);
+/** Steps he does not wait with. */
+const AT_ONCE_STEPS = new Set<StepKey>(['cut', 'wasabi', 'touch1', 'flip', 'touch2', 'rotate', 'touch3']);
 
 const WORD_LIFT = 0.17;
+/** The most letters a word holds on one line. */
+const ONE_LINE = 18;
+/** A word brought before the eyes: this far ahead (m), this quickly after the head (1/s), once its place has been out of sight this long. */
+const ASIDE_AHEAD = 0.65;
+const ASIDE_RATE = 6;
+const ASIDE_WAIT = 0.3;
+const DEG = Math.PI / 180;
 const ghostMaterial = new MeshBasicMaterial({
   color: '#4FB8FF',
   transparent: true,
@@ -286,11 +312,24 @@ class GhostHand {
  *  - When you make a mistake, he says a word about it right away.
  *  - After a serve he says "Good." or "Again.".
  *  - Once a step has been done a few times he stays quiet about it.
+ *  - In the morning prep, where the work is all round the chef and new (the
+ *    owner, 2026-12-30: its guidance could not be followed), a prep stage
+ *    begins with what it asks for, the word stays up till its step is done
+ *    and says how the hand does it, first for picking up, then for putting
+ *    down; and a word out of sight comes before the eyes, with an arrow.
  * He reads the game through the shared progress snapshot and the coach
  * channel, and never changes the game state himself.
  */
-/** What the master is asking for now (practice mode's Tab does it). */
-export const masterApi = { step: null as StepKey | null };
+/** What the master is asking for now (practice mode's Tab does it; the guide card shows it, src/guide-card-system.ts). */
+export const masterApi = {
+  step: null as StepKey | null,
+  /** What a way there (turning round, stepping to the sink) is for. */
+  aim: null as StepKey | null,
+  /** It was done often enough, and so was what it is for: nothing is said. */
+  known: false,
+  /** Leaves in `out` where the step is done; false for one in the hands themselves, or with no place. */
+  placeOf: (_step: StepKey, _out: Vector3): boolean => false,
+};
 
 export class MasterSystem extends createSystem({
   items: { required: [CaseItem] },
@@ -298,11 +337,20 @@ export class MasterSystem extends createSystem({
   private entity!: Entity;
   private ghosts!: [GhostHand, GhostHand];
   private arrow!: Sprite;
+  private sideArrows!: [Sprite, Sprite];
   private words = new Map<string, Sprite>();
   private shownWord: Sprite | null = null;
   private wordTime = 0;
   private wordFollowsStep = false;
   private readonly wordAt = new Vector3();
+  /** The word is before the eyes, its own place out of sight; how long the other has been true; where it is now. */
+  private aside = false;
+  private asideTime = 0;
+  private readonly asideAt = new Vector3();
+  /** What the step counts as in `successes`, as of the last frame (its words change as it is done). */
+  private stepKey = '';
+  /** Seconds in VR, till the stage's goal has been said (-1: said, or none to say). */
+  private goalTime = 0;
 
   private step: StepKey | null = null;
   private idle = 0;
@@ -311,7 +359,6 @@ export class MasterSystem extends createSystem({
   private demoTime = 0;
   /** Successes per step; taking from the case is counted per neta (where each one sits is learned one by one). */
   private successes = new Map<string, number>();
-  private totalSuccesses = 0;
   private lastSaid = '';
   private syncTime = 0;
 
@@ -326,6 +373,11 @@ export class MasterSystem extends createSystem({
     this.entity = this.world.createTransformEntity();
     this.entity.object3D!.name = 'Master';
     this.entity.addComponent(Master, {});
+    masterApi.placeOf = (step, out) => {
+      if (TURN_STEPS.has(step) || PIECE_STEPS.has(step)) return false;
+      this.stepWordAt(step, out);
+      return true;
+    };
 
     this.ghosts = [new GhostHand('GhostHandLeft', true), new GhostHand('GhostHandRight', false)];
     for (const ghost of this.ghosts) this.world.createTransformEntity(ghost.root);
@@ -333,6 +385,11 @@ export class MasterSystem extends createSystem({
     this.arrow = makeTurnArrowSprite();
     this.arrow.visible = false;
     this.world.createTransformEntity(this.arrow);
+    this.sideArrows = [makeSideArrowSprite('left'), makeSideArrowSprite('right')];
+    for (const s of this.sideArrows) {
+      s.visible = false;
+      this.world.createTransformEntity(s);
+    }
 
     debugLines.push(() => {
       const learned = this.step ? (this.successes.get(this.learnKey(this.step)) ?? 0) : 0;
@@ -343,8 +400,13 @@ export class MasterSystem extends createSystem({
   update(delta: number): void {
     this.readEvents();
 
+    masterApi.aim = null;
     const step = this.withTap(this.computeStep());
     masterApi.step = step;
+    const aim = step ? aimOf(step, masterApi.aim) : null;
+    // A knife taken in the prep is for its next cut: known only with that.
+    const forCut = prep.active && (aim === 'holdKnife' || aim === 'holdDeba');
+    masterApi.known = !!step && this.learned(step) && (!aim || this.learned(aim)) && (!forCut || this.learned('cutPrep'));
     if (step !== this.step) {
       this.step = step;
       this.idle = 0;
@@ -353,26 +415,30 @@ export class MasterSystem extends createSystem({
       this.demoTime = 0;
       if (this.wordFollowsStep) this.hideWord();
     }
+    this.stepKey = step ? this.learnKey(step) : '';
 
     // Off in the phone's settings, he shows no next step (no word, no pointing, no see-through hands).
-    const quiet = !step || this.learned(step) || !display.masterSteps;
+    const quiet = !step || this.learned(step) || !display.masterSteps || this.sayGoal(delta);
     if (quiet) {
       this.idle = 0;
       this.demo = false;
-      if (!display.masterSteps && this.wordFollowsStep && this.shownWord) this.hideWord();
+      if ((!display.masterSteps || prep.active) && this.wordFollowsStep && this.shownWord) this.hideWord();
     } else {
       this.idle += delta;
-      const wait = this.totalSuccesses === 0 ? MASTER_FIRST_HINT_SECONDS : MASTER_HINT_IDLE_SECONDS;
+      const atOnce = AT_ONCE_STEPS.has(step!);
+      const wait = atOnce ? MASTER_AT_ONCE_SECONDS : this.successes.get(this.learnKey(step!)) ? MASTER_HINT_IDLE_SECONDS : MASTER_FIRST_HINT_SECONDS;
       if (coach.nudged) this.idle = Math.max(this.idle, wait);
       if (this.idle >= wait && !this.hintGiven) {
         this.hintGiven = true;
-        this.say(this.stepWord(step!), true);
+        this.sayStep(step!);
       }
-      if (this.idle >= wait + MASTER_DEMO_DELAY_SECONDS && !this.demo) {
+      if (this.idle >= (atOnce ? wait : wait + MASTER_DEMO_DELAY_SECONDS) && !this.demo) {
         this.demo = true;
         this.demoTime = 0;
-        this.say(this.stepWord(step!), true);
+        if (!atOnce) this.sayStep(step!);
       }
+      // In the prep the word stays (updateWord): it changes with the work (picked up: where to), and comes back after a word on a mistake.
+      if (prep.active && !guideCardOn && this.hintGiven && (!this.shownWord || (this.wordFollowsStep && this.stepWord(step!) !== this.lastSaid))) this.say(this.stepWord(step!), true);
     }
     coach.nudged = false;
 
@@ -385,10 +451,9 @@ export class MasterSystem extends createSystem({
 
   private readEvents(): void {
     for (const key of coach.doneSteps) {
-      const learnKey = this.learnKey(key);
+      const learnKey = prep.active && key === this.step ? this.stepKey : this.learnKey(key);
       const n = (this.successes.get(learnKey) ?? 0) + 1;
       this.successes.set(learnKey, n);
-      this.totalSuccesses++;
       if (key === this.step) {
         this.idle = 0;
         this.demo = false;
@@ -400,7 +465,7 @@ export class MasterSystem extends createSystem({
       // His word only if the player wants it (src/display-settings.ts).
       if (display.masterWords) {
         this.anchorAtStation(m.at);
-        this.say(MISTAKE_WORDS[m.key], false);
+        this.say(guideCardOn && display.language === 'ja' ? MISTAKES_JA[m.key] : MISTAKE_WORDS[m.key], false);
       }
     }
     coach.mistakes.length = 0;
@@ -424,9 +489,9 @@ export class MasterSystem extends createSystem({
     if (geta) this.wordAt.copy(geta.pos).add(this.tmp.set(0, 0.25, 0));
     else this.inFrontOfChef(this.wordAt, 0.55, -0.1);
     if (grade === 'Excellent') {
-      if (display.masterWords) this.say('Good.', false);
+      if (display.masterWords) this.say(guideCardOn && display.language === 'ja' ? MISTAKES_JA['Good.'] : 'Good.', false);
     } else if (grade === 'Bad') {
-      if (display.masterWords) this.say('Again.', false);
+      if (display.masterWords) this.say(guideCardOn && display.language === 'ja' ? MISTAKES_JA['Again.'] : 'Again.', false);
     }
   }
 
@@ -445,7 +510,15 @@ export class MasterSystem extends createSystem({
     const back = chef.facingBack;
 
     // The day (or the stage) is over: the phone (the office corner) starts the next.
-    if (day.closed) return holdingAnything() || progress.clothHeld ? null : back ? 'turnFront' : 'phoneOn';
+    if (day.closed) {
+      if (holdingAnything() || progress.clothHeld || phoneApi.book) return null;
+      // After the day's work the hands are washed with soap first (a stage ends with its result).
+      if (!stage.on && !stage.prep) {
+        if (L.needsWash || R.needsWash) return !back ? 'turnBack' : chef.soapDue && !chef.soaped ? 'soap' : 'washHands';
+        if (L.needsTowel || R.needsTowel) return back ? 'towel' : 'turnBack';
+      }
+      return back ? 'turnFront' : 'phoneOn';
+    }
     if (progress.clothHeld) {
       if (chef.clothDirty) return back ? 'rinseCloth' : 'turnBack';
       // The board waits till the piece is out: never wiped with neta or rice in hand.
@@ -461,7 +534,7 @@ export class MasterSystem extends createSystem({
       if ((L.needsWash || R.needsWash || L.needsTowel || R.needsTowel) && chef.at !== 'seat') return this.goTo('seat', 'back', back, 'turnBack');
       if (L.needsWash || R.needsWash) {
         if (!back) return 'turnBack';
-        return !chef.open && !chef.soaped ? 'soap' : 'washHands';
+        return chef.soapDue && !chef.soaped ? 'soap' : 'washHands';
       }
       if (L.needsTowel || R.needsTowel) return back ? 'towel' : 'turnBack';
       if (chef.clothDirty) return back ? 'turnFront' : 'takeCloth';
@@ -491,7 +564,8 @@ export class MasterSystem extends createSystem({
     const prawnWork = this.prawnStep();
     if (prawnWork) return prawnWork;
     if (!progress.hasNeta) {
-      if (progress.sakuOnBoard) return progress.sakuWrong ? 'returnSaku' : 'holdKnife';
+      // Rice taken before the slice: that hand cannot take the knife till the rice is back in the ohitsu.
+      if (progress.sakuOnBoard) return progress.sakuWrong ? 'returnSaku' : progress.hasRice ? 'riceBack' : 'holdKnife';
       if (chef.boardDirt > 0 && progress.stage === 'None' && !progress.hasRice) return 'wipeBoard';
       return service.order ? 'takeSaku' : null;
     }
@@ -500,6 +574,7 @@ export class MasterSystem extends createSystem({
         return 'takeNeta';
       case 'Neta':
       case 'Rice':
+        if (progress.netaPassing) return 'passNeta';
         if (!progress.hasRice) return chef.hands[chef.riceSide].wet ? 'rice' : 'tezu';
         if (service.order?.wasabi && progress.wasabi !== 'neta') return 'wasabi';
         return 'join';
@@ -526,7 +601,7 @@ export class MasterSystem extends createSystem({
   /** The morning prep: a material from the ice box onto the board, its cuts, then each saku into the case. */
   /** The prep steps done facing the sink: washing the board and letting it drain. */
   private prepWantsBack(): boolean {
-    return prep.next === 'washBoard' || prep.next === 'leanBoard' || prep.next === 'dryBoard' || (prep.next === 'liftBoard' && prep.boardAt.z > 0) || prep.where === 'sink';
+    return prep.next === 'washBoard' || prep.next === 'leanBoard' || prep.next === 'dryBoard' || (prep.next === 'liftBoard' && prep.boardAt.z > 0) || prep.where !== 'board';
   }
 
   /** The knife's morning edge, once the board is back: the knife from its box, the stone wetted in the basin, the strokes, the rinse, then the wipe at the bar. */
@@ -552,7 +627,7 @@ export class MasterSystem extends createSystem({
     // The tamago's first side done: whatever is in hand is put down first (its face down goes on browning), then the range.
     if (tamago.next === 'turn') {
       if (prep.debaHeld) return 'putDeba';
-      if (prep.scalerHeld || prep.tweezersHeld) return 'putTool';
+      if (prep.tweezersHeld) return 'putTool';
       if (progress.knifeHeld) return chef.knifeDirty ? 'wipeKnife' : 'putKnife';
     }
     // A pot in hand (from the cupboard under the sink) goes onto its burner first. A pot still in the
@@ -561,11 +636,18 @@ export class MasterSystem extends createSystem({
     if (range.potHeld) return this.goTo('range', 'back', back, 'potFromCupboard');
     // The emptied inserts (中子) the range's ingredients came in: once all are in their pots, washed and stacked before the fish under them.
     if (nakagoWanted()) return this.nakagoStep(back);
-    // The whole fish's tools go back once their work is done: the deba at the sink, the scaler and the tweezers anywhere.
-    if (prep.debaHeld) return prep.next === 'cut' && prep.where === 'sink' ? this.goTo('sink', 'back', back, 'cutPrep') : 'putDeba';
-    if ((prep.scalerHeld && prep.next !== 'scale') || (prep.tweezersHeld && prep.next !== 'pins')) return 'putTool';
+    // The whole fish's tools go back once their work is done: the deba and the palm brush at the back row, the tweezers anywhere.
+    if (prep.brushHeld && prep.next !== 'rinse') return 'putBrush';
+    if (prep.debaHeld) {
+      // It scrapes the scales off and cuts; the other hand turns the fish meanwhile.
+      const step = prep.where !== 'table' ? null : prep.next === 'cut' ? 'cutPrep' : prep.next === 'scale' ? 'scaleFish' : prep.next === 'turn' ? 'turnFish' : null;
+      return step ? this.goTo('table', 'back', back, step) : 'putDeba';
+    }
+    if (prep.tweezersHeld && prep.next !== 'pins') return 'putTool';
     if (progress.knifeHeld) {
       if (prep.next === 'cut' && prep.where === 'board') return 'cutPrep';
+      // Between the two fillets the other hand turns the fish, the knife stays.
+      if (prep.next === 'turn' && prep.where === 'board') return this.goTo('seat', 'front', back, 'turnFish');
       return chef.knifeDirty ? 'wipeKnife' : 'putKnife';
     }
     const cured = this.cureStep(back);
@@ -582,25 +664,28 @@ export class MasterSystem extends createSystem({
     // The board's work is done from the stool, facing the bar; the board's washing facing the sink.
     const front = (step: StepKey): StepKey => this.goTo('seat', 'front', back, step);
     const sink = (step: StepKey): StepKey => this.goTo('seat', 'back', back, step);
-    // Stage 4's washing (水洗い), standing at the sink.
-    const atSink = (step: StepKey): StepKey => this.goTo('sink', 'back', back, step);
-    if (prep.where === 'sink') {
+    // Stage 4's whole fish: its work on the board on the work table, its one wash in the sink.
+    if (prep.where !== 'board') {
+      const there = (step: StepKey): StepKey => this.goTo(prep.where === 'sink' ? 'sink' : 'table', 'back', back, step);
       switch (prep.next) {
         case 'take':
           // The fish box stands at the drainboard's foot (the full difficulty's curing is on the drainboard).
-          return prep.takeFrom === 'fish' && !prep.materialHeld ? this.goTo('drain', 'back', back, 'takeMaterial') : atSink('takeMaterial');
+          return prep.takeFrom === 'fish' && !prep.materialHeld ? this.goTo('drain', 'back', back, 'takeMaterial') : there('takeMaterial');
         case 'cut':
-          return atSink('holdDeba');
-        case 'pull':
-          return atSink('pullPrep');
         case 'scale':
-          return atSink('scaleFish');
+          return there('holdDeba');
+        case 'pull':
+          return there('pullPrep');
         case 'turn':
-          return atSink('turnFish');
+          return there('turnFish');
         case 'rinse':
-          return atSink('rinseFish');
+          return there(prep.brushHeld ? 'rinseFish' : 'holdBrush');
+        case 'pins':
+          return there('pullPins');
         case 'discard':
-          return atSink('discardScrap');
+          return there('discardScrap');
+        case 'stock':
+          return prep.productHeld ? this.goTo('drain', 'back', back, 'layCure') : there('layCure');
       }
     }
     switch (prep.next) {
@@ -639,7 +724,7 @@ export class MasterSystem extends createSystem({
       case 'noren':
         return front('hangNoren');
     }
-    if (chef.at !== 'seat') return this.goTo('seat', 'front', back, 'turnFront');
+    if (!isAt('seat')) return this.goTo('seat', 'front', back, 'turnFront');
     return back ? 'turnFront' : null;
   }
 
@@ -649,7 +734,8 @@ export class MasterSystem extends createSystem({
    * from there, facing the bar, point at the board.
    */
   private goTo(place: Place, facing: 'back' | 'front', back: boolean, step: StepKey): StepKey {
-    if (chef.at !== place) {
+    masterApi.aim = step;
+    if (!isAt(place)) {
       if (place === 'seat') return back ? 'turnFront' : 'stepSeat';
       return back ? (place === 'table' ? 'stepTable' : place === 'sink' ? 'stepSink' : place === 'drain' ? 'stepDrain' : place === 'shelf' ? 'stepShelf' : 'stepRange') : 'turnBack';
     }
@@ -660,9 +746,9 @@ export class MasterSystem extends createSystem({
   /** The ice box is in reach from the stool and from the range, facing the bar. */
   private atIceBox(back: boolean, step: StepKey): StepKey {
     // A left-handed chef's ice box is at the counter's right end, out of reach from the back row: from the stool.
-    if (handedness.left && chef.at !== 'seat') return back ? 'turnFront' : 'stepSeat';
-    if (chef.at === 'table') return back ? 'stepRange' : 'turnBack';
-    if (chef.at === 'sink' || chef.at === 'drain') return back ? 'turnFront' : 'stepSeat';
+    if (handedness.left && !isAt('seat')) return back ? 'turnFront' : 'stepSeat';
+    if (!isAt('seat') && isAt('table')) return back ? 'stepRange' : 'turnBack';
+    if (!isAt('seat') && (isAt('sink') || isAt('drain'))) return back ? 'turnFront' : 'stepSeat';
     return back ? 'turnFront' : step;
   }
 
@@ -755,7 +841,8 @@ export class MasterSystem extends createSystem({
     if (tamago.next === 'whisk') return this.goTo('table', 'back', back, 'whiskTamago');
     if (tamago.next === 'eggs') return this.goTo('table', 'back', back, 'eggsTamago');
     if (tamago.next === 'pour') return this.goTo('table', 'back', back, 'pourTamago');
-    if (shari.step === 'soak' || shari.step === 'light' || shari.step === 'turnOut') {
+    // Turned out onto the work table only once the fish worked on there has left it.
+    if (shari.step === 'soak' || shari.step === 'light' || (shari.step === 'turnOut' && !prep.tableBusy)) {
       return this.goTo('table', 'back', back, shari.step === 'soak' ? 'soakRice' : shari.step === 'light' ? 'lightRice' : 'turnOutRice');
     }
     // Its pot comes out of the cupboard under the sink onto its burner before the ingredient is taken.
@@ -804,7 +891,7 @@ export class MasterSystem extends createSystem({
     if (shari.step === 'turnOut') return this.goTo('table', 'back', back, 'turnOutRice');
     const work = this.shariWorkStep(back);
     if (work) return work;
-    return chef.at !== 'seat' ? (back ? 'turnFront' : 'stepSeat') : null;
+    return !isAt('seat') ? (back ? 'turnFront' : 'stepSeat') : null;
   }
 
   /** The bonito belly after the saku-taking: skewers on the board, the net, the ice, paper, the case. */
@@ -854,6 +941,7 @@ export class MasterSystem extends createSystem({
     if (progress.stage === 'Done' || progress.stage === 'Carried') return 'place';
     if (progress.stage === 'Placed') return 'serve';
     if (!progress.stuffed) {
+      if (progress.netaPassing) return 'passNeta';
       if (!progress.hasRice) return chef.hands[chef.riceSide].wet ? 'rice' : 'tezu';
       return progress.ageHeld ? 'stuffAge' : 'takeAge';
     }
@@ -943,8 +1031,49 @@ export class MasterSystem extends createSystem({
     return (this.successes.get(this.learnKey(step)) ?? 0) >= MASTER_LEARNED_COUNT;
   }
 
+  /**
+   * The prep's work with a fish, said by what the hand does next: picking up
+   * first, then where it goes and that the fingers let go of it there.
+   */
+  private prepWord(step: StepKey): string | null {
+    if (!prep.active) return null;
+    switch (step) {
+      case 'takeMaterial':
+        if (prep.materialHeld) return prep.takeTo === 'sink' ? 'Into the sink, under the tap: open your fingers' : prep.takeTo === 'work' ? 'Over the board by the sink: open your fingers' : 'Over the cutting board: open your fingers';
+        if (prep.takeFrom === 'work') return prep.takeTo === 'sink' ? 'Pinch the fish and lift it: to the sink' : 'Pinch the fillets and lift them: to the bar';
+        return `Pinch the ${prep.takeId ? PREP[prep.takeId as PrepId].name.toLowerCase() : 'fish'} and lift it`;
+      case 'stepDrain':
+        return prep.next === 'take' ? 'The fish is by the drainboard: point at it and pinch' : null;
+      case 'stockSaku':
+        return prep.productHeld ? 'To its place in the case: open your fingers' : 'Pinch the cut piece';
+      case 'layCure':
+        return prep.productHeld ? 'Over its tray: open your fingers' : 'Pinch the cut piece';
+      case 'discardScrap':
+        return prep.scrapHeld ? 'Over the bin: open your fingers' : 'Pinch the scrap';
+      case 'scaleFish':
+        return prep.guideLow ? 'Lay the blade flat and shave the scales off, tail to head' : 'Scrape the scales off with the edge, from tail to head';
+      case 'pullPins':
+        return prep.tweezersHeld ? 'Tips to a bone, then pull it up' : 'Pinch the tweezers';
+      case 'wipePaper':
+        return prep.paperHeld ? 'Rub it dry with the paper' : 'Pinch a sheet of paper';
+      case 'turnFish':
+        return prep.turnEnds ? 'Pinch the tail and take it over to the other side' : 'Pinch the fish and lift: it turns over';
+      case 'rinseFish':
+        return 'Rub the fish under the running water';
+      case 'cutPrep':
+        if (!prep.say) return null;
+        return prep.guideBone ? prep.say : `${prep.say}: draw the knife along the line`;
+      case 'pullPrep':
+        return prep.say ? `${prep.say}: pinch with both hands and pull apart` : null;
+      default:
+        return null;
+    }
+  }
+
   /** The step, or for taking from the case the step and the ordered neta. */
   private learnKey(step: StepKey): string {
+    if (prep.active && SAID_STEPS.has(step) && prep.say) return `${step}:${prep.say}`;
+    if (prep.active && step === 'takeMaterial') return `takeMaterial:${carryKey()}`;
     if (step !== 'takeSaku') return step;
     const neta = orderNeta();
     return neta ? `takeSaku:${neta}` : step;
@@ -956,10 +1085,9 @@ export class MasterSystem extends createSystem({
     if (step === 'spoonTopping' && neta) return `${neta === 'Uni' ? 'Spatula' : 'Spoon'} on the ${NETA[neta].name.toLowerCase()}`;
     const filling = step === 'placeFilling' ? this.nextFilling() : null;
     if (filling) return `Lay the ${NETA[filling].name.toLowerCase()}`;
-    if (step === 'place' && (progress.kind ?? orderKind()) !== 'nigiri') return 'Onto the geta';
-    if (step === 'place') return service.customerHandKnown ? 'Geta: on the diagonal' : 'Geta: straight across';
-    // A cut or a pull in the prep says which one (Cut off the skin side, Off with the bag...).
-    if ((step === 'cutPrep' || step === 'pullPrep' || step === 'scaleFish' || step === 'turnFish' || step === 'rinseFish' || step === 'pullPins') && prep.say) return prep.say;
+    // A cut or a pull in the prep says which one (Cut off the skin side, Off with the bag...), and how.
+    const prepWord = this.prepWord(step);
+    if (prepWord) return prepWord;
     if ((step === 'saltCure' || step === 'rinseCure' || step === 'vinegarCure' || step === 'cureOut' || step === 'waitCure') && cure.say) return cure.say;
     if ((step === 'panOn' || step === 'turnEgg' || step === 'eggOut' || step === 'oilPan' || step === 'lidTamago' || step === 'pressLid' || step === 'turnOutTamago' || step === 'wipePan' || step === 'cupboardTamago' || step === 'suribachiOut' || step === 'saltTamago' || step === 'sugarTamago' || step === 'grindTamago' || step === 'eggsTamago' || step === 'whiskTamago' || step === 'pourTamago') && tamago.say) return tamago.say;
     if (step === 'potIn' && prep.onBoard === 'Tamago' && tamago.next === 'makings') return tamago.say;
@@ -1017,7 +1145,7 @@ export class MasterSystem extends createSystem({
       case 'dryNakago':
         return StationKind.Sink;
       case 'rackNakago':
-        return StationKind.Whetstone;
+        return StationKind.Sink;
       case 'callFishShop':
       case 'phoneOn':
         return StationKind.Phone;
@@ -1052,11 +1180,14 @@ export class MasterSystem extends createSystem({
       case 'cutPrep':
       case 'pullPrep':
       case 'turnFish':
-        return prep.where === 'sink' ? StationKind.Sink : StationKind.CuttingBoard;
+        return prep.where === 'board' ? StationKind.CuttingBoard : null;
       case 'scaleFish':
-      case 'rinseFish':
       case 'holdDeba':
       case 'putDeba':
+        return null;
+      case 'rinseFish':
+      case 'holdBrush':
+      case 'putBrush':
         return StationKind.Sink;
       case 'pullPins':
         return StationKind.CuttingBoard;
@@ -1068,6 +1199,7 @@ export class MasterSystem extends createSystem({
       case 'tezu':
         return StationKind.Tezu;
       case 'rice':
+      case 'riceBack':
         return StationKind.RiceTub;
       case 'wasabi':
         return StationKind.Wasabi;
@@ -1116,28 +1248,37 @@ export class MasterSystem extends createSystem({
         out.copy(progress.rollHeld ? progress.rollSpot : progress.pieceAt).add(this.tmp.set(0, 0.15, 0));
         return;
       case 'takeMaterial':
-        out.copy(prep.boxAt).add(this.tmp.set(0, 0.15, 0));
+        out.copy(prep.materialHeld ? prep.slotAt : prep.boxAt).add(this.tmp.set(0, prep.materialHeld ? 0.22 : 0.15, 0));
         return;
       case 'cutPrep':
         out.copy(prep.guideAt).add(this.tmp.set(0, 0.15, 0));
         return;
-      case 'pullPrep':
       case 'scaleFish':
-      case 'turnFish':
         out.copy(prep.materialAt).add(this.tmp.set(0, 0.15, 0));
+        return;
+      case 'pullPrep':
+        out.copy(prep.materialAt).add(this.tmp.set(0, 0.15, 0));
+        return;
+      case 'turnFish':
+        // By the tail.
+        out.copy(prep.pullNeta).add(this.tmp.set(0, 0.13, 0));
         return;
       case 'rinseFish':
         out.copy(prep.rinseAt).add(this.tmp.set(0, 0.15, 0));
         return;
+      case 'holdBrush':
+      case 'putBrush':
+        out.copy(prep.brushAt).add(this.tmp.set(0, 0.14, 0));
+        return;
       case 'pullPins':
-        out.copy(prep.pinsAt[0] ?? prep.materialAt).add(this.tmp.set(0, 0.12, 0));
+        out.copy(prep.tweezersHeld ? (prep.pinsAt[0] ?? prep.materialAt) : prep.tweezersAt).add(this.tmp.set(0, 0.12, 0));
         return;
       case 'holdDeba':
       case 'putDeba':
         out.copy(prep.debaAt).add(this.tmp.set(0, 0.15, 0));
         return;
       case 'putTool':
-        out.copy(prep.scalerHeld ? prep.scalerAt : prep.tweezersAt).add(this.tmp.set(0, 0.12, 0));
+        out.copy(prep.tweezersAt).add(this.tmp.set(0, 0.12, 0));
         return;
       case 'tapOn':
       case 'tapOff':
@@ -1175,13 +1316,13 @@ export class MasterSystem extends createSystem({
         out.copy(cure.fishHeld ? cure.caseAt : cure.fishAt).add(this.tmp.set(0, 0.2, 0));
         return;
       case 'stockSaku':
-        out.copy(prep.slotAt).add(this.tmp.set(0, 0.18, 0));
+        out.copy(prep.productHeld ? prep.slotAt : prep.productAt).add(this.tmp.set(0, 0.18, 0));
         return;
       case 'discardScrap':
-        out.copy(prep.scrapAt).add(this.tmp.set(0, 0.15, 0));
+        out.copy(prep.scrapHeld ? prep.trashAt : prep.scrapAt).add(this.tmp.set(0, prep.scrapHeld ? 0.25 : 0.15, 0));
         return;
       case 'wipePaper':
-        out.copy(range.belly === 'wet' ? range.bellyAt : prep.materialAt).add(this.tmp.set(0, 0.15, 0));
+        out.copy(!prep.paperHeld ? prep.paperAt : range.belly === 'wet' ? range.bellyAt : prep.materialAt).add(this.tmp.set(0, 0.15, 0));
         return;
       case 'coolClams':
         out.copy(prep.materialAt).add(this.tmp.set(0, 0.15, 0));
@@ -1378,7 +1519,8 @@ export class MasterSystem extends createSystem({
       case 'takeNeta':
         out.copy(progress.sliceAt).add(this.tmp.set(0, 0.15, 0));
         return;
-      case 'rice': {
+      case 'rice':
+      case 'riceBack': {
         const tezu = stations.get(StationKind.Tezu);
         if (tezu) {
           out.copy(tezu.pos).add(this.tmp.set(sideX(-0.05), 0.2, 0.08));
@@ -1435,13 +1577,20 @@ export class MasterSystem extends createSystem({
   private wordSprite(text: string): Sprite {
     let sprite = this.words.get(text);
     if (!sprite) {
-      sprite = makeTextSprite(text, { color: '#FFF6E0', background: 'rgba(25,22,20,0.78)', width: 0.24 });
+      const look = { color: '#FFF6E0', background: 'rgba(25,22,20,0.78)', width: 0.24 };
+      // A long word shrunk onto one line could not be read in the headset: it takes more lines.
+      sprite = text.length > ONE_LINE ? makeNoteSprite(text, look) : makeTextSprite(text, look);
       sprite.name = `MasterWord_${text}`;
       sprite.visible = false;
       this.world.createTransformEntity(sprite);
       this.words.set(text, sprite);
     }
     return sprite;
+  }
+
+  /** The step's word over its place, unless the guide card says it. */
+  private sayStep(step: StepKey): void {
+    if (!guideCardOn) this.say(this.stepWord(step), true);
   }
 
   /**
@@ -1470,30 +1619,87 @@ export class MasterSystem extends createSystem({
     this.shownWord = null;
     this.wordTime = 0;
     this.arrow.visible = false;
+    this.sideArrows[0].visible = this.sideArrows[1].visible = false;
   }
 
   private updateWord(delta: number): void {
     if (!this.shownWord) return;
-    // The word stays up for as long as the demo runs.
-    if (!(this.demo && this.wordFollowsStep)) this.wordTime -= delta;
+    // The word stays up for as long as the demo runs; in the prep, till the step is done.
+    if (!((this.demo || prep.active) && this.wordFollowsStep)) this.wordTime -= delta;
     if (this.wordTime <= 0) {
       this.hideWord();
       return;
     }
     if (this.wordFollowsStep && this.step) this.stepWordAt(this.step, this.wordAt);
     this.shownWord.position.copy(this.wordAt);
+    // A word of several lines stands on its place rather than over it.
+    this.shownWord.position.y += Math.max(0, this.shownWord.scale.y - 0.06) / 2;
     const fade = Math.min(1, this.wordTime / 0.4);
     this.shownWord.material.opacity = fade;
+    const aside = prep.active && this.wordFollowsStep && this.beforeEyes(delta, this.shownWord);
+    if (!aside) this.sideArrows[0].visible = this.sideArrows[1].visible = false;
 
-    const turning = this.wordFollowsStep && this.step !== null && TURN_STEPS.has(this.step);
+    const turning = !aside && this.wordFollowsStep && this.step !== null && TURN_STEPS.has(this.step);
     this.arrow.visible = turning;
     if (turning) {
       // The arrow sits left of the word and slides further left.
       this.player.getWorldQuaternion(this.q);
-      const slide = 0.16 + 0.04 * ((performance.now() / 700) % 1);
+      const slide = Math.max(0.16, this.shownWord.scale.x / 2 + 0.045) + 0.04 * ((performance.now() / 700) % 1);
       this.tmp.set(-slide, 0, 0).applyQuaternion(this.q);
       this.arrow.position.copy(this.wordAt).add(this.tmp);
     }
+  }
+
+  /** The word's place out of sight: the word comes before the eyes and follows them, an arrow beside it the way to turn. */
+  private beforeEyes(delta: number, word: Sprite): boolean {
+    const { a, b, c } = this;
+    this.player.head.getWorldPosition(a);
+    this.player.head.getWorldQuaternion(this.q);
+    b.set(0, 0, -1).applyQuaternion(this.q);
+    const yaw = Math.atan2(-b.x, -b.z);
+    c.copy(this.wordAt).sub(a);
+    // The way to turn: to the left is positive.
+    const off = Math.sin(Math.atan2(-c.x, -c.z) - yaw);
+    // In sight or not, as the head sees it (looking down at the work, what lies beside it is nearer the middle).
+    c.applyQuaternion(this.q.invert());
+    const reachable = Math.tan((this.aside ? MASTER_WORD_IN_DEG : MASTER_WORD_OUT_DEG) * DEG) * -c.z;
+    const out = c.z >= 0 || Math.abs(c.x) > reachable || Math.abs(c.y) > reachable;
+    // Where it would be: ahead, a little under the eyes, half as far down as the head looks.
+    c.set(a.x - Math.sin(yaw) * ASIDE_AHEAD, a.y - 0.06 + Math.min(0, b.y) * ASIDE_AHEAD * 0.5, a.z - Math.cos(yaw) * ASIDE_AHEAD);
+    this.asideTime = out === this.aside ? 0 : this.asideTime + delta;
+    if (this.asideTime > ASIDE_WAIT) {
+      this.aside = out;
+      this.asideTime = 0;
+      this.asideAt.copy(c);
+    }
+    if (!this.aside) return false;
+    this.asideAt.lerp(c, Math.min(1, delta * ASIDE_RATE));
+    word.position.copy(this.asideAt);
+    const left = off > 0;
+    this.sideArrows[0].visible = left;
+    this.sideArrows[1].visible = !left;
+    const reach = (word.scale.x / 2 + 0.035) * (left ? -1 : 1);
+    this.sideArrows[left ? 0 : 1].position.set(this.asideAt.x + Math.cos(yaw) * reach, this.asideAt.y, this.asideAt.z - Math.sin(yaw) * reach);
+    return true;
+  }
+
+  /** A prep stage begins with what it asks for, once the chef is in VR and settled. True while it is said. */
+  private sayGoal(delta: number): boolean {
+    if (this.goalTime < 0 || guideCardOn || !prep.active || !this.renderer.xr.isPresenting) return false;
+    const goal = stageGoal();
+    if (!goal || !display.masterSteps) {
+      this.goalTime = -1;
+      return false;
+    }
+    const before = this.goalTime < MASTER_GOAL_AFTER_SECONDS;
+    this.goalTime += delta;
+    if (before && this.goalTime >= MASTER_GOAL_AFTER_SECONDS) {
+      this.inFrontOfChef(this.wordAt, 0.65, 0);
+      this.say(`${stage.title} ${stage.id}. ${goal}`, false);
+      this.wordTime = MASTER_GOAL_SECONDS;
+    }
+    if (this.goalTime >= MASTER_GOAL_AFTER_SECONDS + MASTER_GOAL_SECONDS) this.goalTime = -1;
+    return true;
   }
 
   // ---- ghost hands -----------------------------------------------------------
@@ -1556,6 +1762,11 @@ export class MasterSystem extends createSystem({
     return out;
   }
 
+  /** A little over the piece, wherever the neta hand holds it: the player's own hands and the piece stay in sight under it. */
+  private overPiece(out: Vector3): Vector3 {
+    return out.copy(progress.pieceAt).add(this.off.set(sideX(0.05), 0.12, -0.07));
+  }
+
   /** 1 on each beat of the running metronome, 0 between. */
   private beatCurl(): number {
     const origin = progress.beatOrigin;
@@ -1572,14 +1783,30 @@ export class MasterSystem extends createSystem({
     const hs = sideSign();
     const { a, b, c, off } = this;
 
+    if (POINT_STEPS.has(step)) {
+      // A hand held out points there, then pinches.
+      this.stepWordAt(step, b);
+      this.player.head.getWorldPosition(a);
+      const to = Math.atan2(a.x - b.x, a.z - b.z);
+      a.add(off.set(Math.cos(to) * 0.12 * hs - Math.sin(to) * 0.5, -0.16, -Math.sin(to) * 0.12 * hs - Math.cos(to) * 0.5));
+      const k = this.phase(2);
+      const pinched = k > 0.65 && k < 0.85;
+      rice.pose(a, to, 1, pinched ? 1 : 0, !pinched);
+      return true;
+    }
+
     switch (step) {
       case 'soap': {
         const soap = this.stationPos(StationKind.Soap);
         if (!soap) return false;
+        // The left hand waits under the nozzle; the right one, open, presses the pump down (the pump stands at the sink's right for every chef).
+        const right = chef.riceSide === 1 ? rice : neta;
+        const left = chef.riceSide === 1 ? neta : rice;
         const k = this.phase(1.6);
-        a.copy(soap).add(off.set(0, 0.14, 0));
-        b.copy(soap).add(off.set(0, 0.02, 0));
-        rice.pose(this.there(k, a, b), yaw, 0, k > 0.35 && k < 0.65 ? 1 : 0);
+        left.pose(c.copy(soap).add(off.set(-0.09 * side, -0.1, 0.02 * side)), yaw, 0.15, 0);
+        a.copy(soap).add(off.set(0, 0.11, 0.02 * side));
+        b.copy(soap).add(off.set(0, 0.01, 0.02 * side));
+        right.pose(this.there(k, a, b), yaw, 0, 0);
         return true;
       }
       case 'tapOn':
@@ -1712,11 +1939,16 @@ export class MasterSystem extends createSystem({
       }
       case 'cut': {
         const saku = progress.sakuAt;
-        neta.pose(a.copy(saku).add(off.set(0, 0.06, 0)), yaw, 0.1, 0);
-        // The blade reaches 15 cm ahead of the fist: draw the fist back along the guide.
-        b.copy(saku).add(off.set(0.075 * hs, 0.06, 0.09));
-        c.copy(saku).add(off.set(0.075 * hs, 0.06, 0.22));
-        rice.pose(this.go(this.phase(2) * 1.4, b, c), yaw, 1, 0);
+        neta.pose(a.copy(saku).add(off.set(-0.06 * hs, 0.06, 0)), yaw, 0.1, 0);
+        // The blade reaches 15 cm ahead of the fist: from the slanted line, drawn to the chest (the neta hand is in the way along it).
+        const slant = (progress.cutYaw * Math.PI) / 180;
+        off.set(Math.sin(slant), 0, Math.cos(slant));
+        b.copy(progress.cutAt).addScaledVector(off, 0.1);
+        c.copy(b);
+        b.y += 0.07;
+        c.y += 0.05;
+        c.z += 0.1;
+        rice.pose(this.go(this.phase(2) * 1.4, b, c), yaw + slant, 1, 0);
         return true;
       }
       case 'wipeKnife': {
@@ -1734,20 +1966,44 @@ export class MasterSystem extends createSystem({
         else neta.pose(this.go((k - 0.45) / 0.55, b, this.netaHold(c)), yaw, 0, k < 0.85 ? 1 : 0);
         return true;
       }
+      case 'passNeta': {
+        // The rice hand brings the neta over the neta hand, held out palm up.
+        const k = this.phase(1.8);
+        this.netaHold(b);
+        a.copy(b).add(off.set(0.2 * hs, 0.06, 0));
+        c.copy(b).add(off.set(0.03 * hs, 0.06, 0));
+        neta.pose(b, yaw, 0, 0);
+        rice.pose(this.go(k * 1.5, a, c), yaw, 0, k < 0.7 ? 1 : 0);
+        return true;
+      }
       case 'tezu': {
         const tezu = this.stationPos(StationKind.Tezu);
         if (!tezu) return false;
-        a.copy(tezu).add(off.set(0, 0.13, 0.02));
-        b.copy(tezu).add(off.set(0, 0, 0.02));
+        // The fingertips reach some 10 cm ahead of the palm, and lower, the hand tipped: they go in, not the palm.
+        a.copy(tezu).add(off.set(0.02 * hs, 0.17, 0.09));
+        b.copy(tezu).add(off.set(0.02 * hs, 0.06, 0.09));
         rice.pose(this.there(this.phase(1.6), a, b), yaw, 0, 0);
+        rice.root.rotation.x = -0.6;
         return true;
       }
-      case 'rice': {
+      case 'rice':
+      case 'riceBack': {
         const tub = this.stationPos(StationKind.RiceTub);
         if (!tub) return false;
-        const k = this.phase(1.8);
-        a.set(0.3 * hs, 0.92, -0.2);
-        rice.pose(this.there(k, a, b.copy(tub)), yaw, k > 0.45 ? 0.75 : 0.1, 0);
+        if (step === 'riceBack') {
+          const k = this.phase(1.8);
+          a.set(0.3 * hs, 0.92, -0.2);
+          rice.pose(this.there(k, a, b.copy(tub)), yaw, k > 0.45 ? 0.1 : 0.75, 0);
+          return true;
+        }
+        // Like a digger's bucket: down in with the fingertips first, then toward the chef and up, the hand tipping back.
+        const k = this.phase(2.2);
+        a.copy(tub).add(off.set(0, 0.16, -0.03));
+        b.copy(tub).add(off.set(0, 0.01, -0.03));
+        c.copy(tub).add(off.set(0, 0.14, 0.06));
+        const scoop = smooth((k - 0.4) / 0.35);
+        rice.pose(k < 0.4 ? this.go(k / 0.4, a, b) : this.go((k - 0.4) / 0.5, b, c), yaw, 0.15 + 0.45 * scoop, 0);
+        rice.root.rotation.x = -0.7 + 1.3 * scoop;
         return true;
       }
       case 'wasabi': {
@@ -1925,9 +2181,17 @@ export class MasterSystem extends createSystem({
       }
       case 'cutPrep': {
         const g = prep.guideAt;
-        // Toward the chef: +Z at the manaita, -Z at the sink.
-        const dz = prep.where === 'sink' ? -1 : 1;
+        // Toward the chef: +Z at the manaita, -Z at the back row.
+        const dz = prep.where === 'board' ? 1 : -1;
         neta.pose(a.copy(prep.materialAt).add(off.set(-0.06 * dz * hs, 0.04, 0)), yaw, 0.1, 0);
+        if (prep.guideBone) {
+          // The blade flat across the fish, from the neck to the tail; the fist this side of it.
+          const half = prep.guideLength / 2;
+          b.copy(g).add(off.set(-half * prep.guideBone, 0.02, 0.13 * dz));
+          c.copy(g).add(off.set(half * prep.guideBone, 0.02, 0.13 * dz));
+          rice.pose(this.go(this.phase(2.4) * 1.3, b, c), yaw, 1, 0);
+          return true;
+        }
         // The blade reaches 15 cm ahead of the fist: draw the fist back along the line.
         b.copy(g).add(off.set(0, 0.05, 0.09 * dz));
         c.copy(g).add(off.set(0, 0.05, 0.22 * dz));
@@ -1976,26 +2240,23 @@ export class MasterSystem extends createSystem({
         return true;
       }
       case 'touch1': {
-        this.netaHold(a);
-        neta.pose(a, yaw, 0.2, 0);
-        rice.pose(b.copy(a).add(off.set(0.05 * hs, 0.05, 0)), yaw, this.beatCurl(), 0);
+        rice.pose(this.overPiece(b), yaw, this.beatCurl(), 0);
         return true;
       }
       case 'flip': {
         const k = this.phase(1.4);
         // The covering hand, still on the piece, turns a little: the piece rolls with it.
-        this.netaHold(a);
-        neta.pose(a, yaw, 0.2, 0);
-        rice.pose(b.copy(a).add(off.set(0.05 * hs, 0.05, 0)), yaw + 0.6 * hs * smooth(k), 0.45, 0);
+        rice.pose(this.overPiece(b), yaw + 0.6 * hs * smooth(k * 1.4), 0.45, 0);
         return true;
       }
       case 'touch2':
       case 'touch3':
-        rice.pose(a.copy(progress.pieceAt).add(off.set(0.03 * hs, 0.04, 0.03)), yaw, 0, this.beatCurl());
+        rice.pose(this.overPiece(a), yaw, this.beatCurl(), 0);
         return true;
       case 'rotate': {
-        const turn = (Math.PI / 2) * smooth(this.phase(1.6) * 1.3);
-        rice.pose(a.copy(progress.pieceAt).add(off.set(0.02 * hs, 0.04, 0.02)), yaw - turn * hs, 0, 1);
+        // Resting on the piece, the hand turns with it.
+        const turn = (Math.PI / 3) * smooth(this.phase(1.6) * 1.3);
+        rice.pose(this.overPiece(a), yaw + (0.3 - turn) * hs, 0.35, 0);
         return true;
       }
       case 'place': {
@@ -2006,12 +2267,9 @@ export class MasterSystem extends createSystem({
         b.copy(geta).add(off.set(0, 0.06, 0));
         c.copy(a).lerp(b, 0.5);
         c.y = Math.max(a.y, b.y) + 0.18;
-        const placedYaw = service.customerHandKnown
-          ? yaw + (service.customerLeftHanded ? -1 : 1) * (Math.PI / 4)
-          : yaw + Math.PI / 2;
         if (k < 0.45) rice.pose(this.go(k / 0.45, a, c), yaw, 0, 1);
-        else if (k < 0.85) rice.pose(this.go((k - 0.45) / 0.4, c, b), placedYaw, 0, 1);
-        else rice.pose(b, placedYaw, 0, 0);
+        else if (k < 0.85) rice.pose(this.go((k - 0.45) / 0.4, c, b), yaw, 0, 1);
+        else rice.pose(b, yaw, 0, 0);
         return true;
       }
       case 'serve': {

@@ -3,7 +3,7 @@ import { coach } from './coach.js';
 import { COLOR_DONE, feedback } from './feedback.js';
 import { chef, nakago, nakagoWanted, prep, type Side, tap } from './game-state.js';
 import { hands, RubTracker } from './hands.js';
-import { BACK_ROW_Z, ICE_BOX_ICE_TOP, SINK_BASIN_X, SINK_TOP, WHETSTONE_X } from './layout.js';
+import { BACK_ROW_Z, ICE_BOX_ICE_TOP, SINK_BASIN_X, SINK_TOP, SINK_END_X } from './layout.js';
 import { nakagoApi, prepApi } from './prep-api.js';
 import type { PrepId } from './prep.js';
 import { createDryCloth, createNakago, createPack, NAKAGO_FLOOR, NAKAGO_HEIGHT, PACK_HEIGHT } from './scene-assets/lib/nakago-look.js';
@@ -42,7 +42,7 @@ const CLOTH_GRIP = new Vector3(0, -0.06, -0.012);
  * the trash; an insert pinched from the pile (from the stool), held over the
  * basin while the other hand scrubs, dried with the cloth from the sink's
  * front edge in that hand (「洗って水分取ったら綺麗」), and let go on the
- * sink's end strip by the whetstone, where it stacks upside down. The master
+ * sink's end strip, where it stacks upside down. The master
  * asks for this before the fish under them; the bar does not open with them
  * left (prepCleaned); the part-timer's cleanup covers them.
  */
@@ -66,7 +66,7 @@ export class NakagoSystem extends createSystem({}) {
     nakagoApi.clear = () => this.clear();
     nakagoApi.deliver = (id, slot) => this.deliver(id, slot);
     nakagoApi.byStaff = () => this.byStaff();
-    nakago.rackAt.set(WHETSTONE_X, SINK_TOP, BACK_ROW_Z + 0.13);
+    nakago.rackAt.set(SINK_END_X, SINK_TOP, BACK_ROW_Z + 0.22);
     nakago.clothAt.copy(this.clothHome).add(CLOTH_GRIP);
   }
 
@@ -104,7 +104,9 @@ export class NakagoSystem extends createSystem({}) {
       this.cloth.position.copy(this.clothHome);
       this.world.createTransformEntity(this.cloth);
     }
-    this.updateCloth(this.cloth);
+    // Out only on a day with inserts to dry (the owner, 2027-01-01, on a day without: "what is this, beside the hand towel?").
+    this.cloth.visible = nakago.clothHeld !== null || this.inserts.some((i) => i.kind === 'nakago');
+    if (this.cloth.visible) this.updateCloth(this.cloth);
     let left = 0;
     let pack = false;
     let ready = true;
@@ -324,7 +326,7 @@ export class NakagoSystem extends createSystem({}) {
     i.root.position.set(at.x, at.y + this.racked * NEST + i.height, at.z);
     this.racked++;
     if (byChef) {
-      feedback.flash(StationKind.Whetstone, COLOR_DONE);
+      feedback.flash(StationKind.Sink, COLOR_DONE);
       coach.done('rackNakago');
       playPut();
       console.log(`[Nakago] the insert stacked upside down on the sink's end (${this.racked} there)`);
@@ -352,7 +354,7 @@ export class NakagoSystem extends createSystem({}) {
   private hints(): void {
     if (this.held === null) feedback.hints.add(StationKind.IceBox);
     else if (this.held.kind === 'pack') feedback.hints.add(StationKind.TrashBin);
-    else if (this.held.dried) feedback.hints.add(StationKind.Whetstone);
+    else if (this.held.dried) feedback.hints.add(StationKind.Sink);
     else feedback.hints.add(StationKind.Sink);
   }
 }

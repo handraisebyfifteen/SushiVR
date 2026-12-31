@@ -13,9 +13,12 @@
  *  - Master's words: his word on a mistake, and "Good." / "Again.".
  *  - Hint rings: the ring on the place a hand can use next.
  *  - Status: the figures on the work (a pot's heat, the rice, the tamago, the timers).
+ *  - Language: the guide card's (src/guide-card-system.ts), Japanese first (the owner, 2026-12-30);
+ *    its line is on the phone's settings page, not among the display's.
  */
 
 export type NameLevel = 'always' | 'chosen' | 'off';
+export type Language = 'ja' | 'en';
 
 export interface DisplaySettings {
   netaNames: boolean;
@@ -27,6 +30,7 @@ export interface DisplaySettings {
   masterWords: boolean;
   hintRings: boolean;
   status: boolean;
+  language: Language;
 }
 
 export type DisplayKey = keyof DisplaySettings;
@@ -41,6 +45,7 @@ const DEFAULTS: DisplaySettings = {
   masterWords: true,
   hintRings: true,
   status: true,
+  language: 'ja',
 };
 
 /** The board's rows, top to bottom (in-game text is English). */
@@ -57,6 +62,7 @@ export const DISPLAY_ROWS: ReadonlyArray<{ key: DisplayKey; label: string }> = [
 ];
 
 const LEVELS: readonly NameLevel[] = ['always', 'chosen', 'off'];
+const LANGUAGES: readonly Language[] = ['ja', 'en'];
 const KEY = 'sushi-vr.display';
 
 function load(): DisplaySettings {
@@ -65,7 +71,7 @@ function load(): DisplaySettings {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Record<DisplayKey, unknown>>;
     for (const k of Object.keys(DEFAULTS) as DisplayKey[]) {
       const v = saved[k];
-      if (typeof DEFAULTS[k] === 'boolean' ? typeof v === 'boolean' : LEVELS.includes(v as NameLevel)) {
+      if (k === 'language' ? LANGUAGES.includes(v as Language) : typeof DEFAULTS[k] === 'boolean' ? typeof v === 'boolean' : LEVELS.includes(v as NameLevel)) {
         (out as Record<DisplayKey, unknown>)[k] = v;
       }
     }
@@ -82,7 +88,8 @@ export const display: DisplaySettings & { version: number } = { ...load(), versi
 export function cycleDisplay(key: DisplayKey): void {
   const v = display[key];
   if (typeof v === 'boolean') (display as Record<DisplayKey, unknown>)[key] = !v;
-  else (display as Record<DisplayKey, unknown>)[key] = LEVELS[(LEVELS.indexOf(v) + 1) % LEVELS.length];
+  else if (key === 'language') display.language = v === 'ja' ? 'en' : 'ja';
+  else (display as Record<DisplayKey, unknown>)[key] = LEVELS[(LEVELS.indexOf(v as NameLevel) + 1) % LEVELS.length];
   display.version++;
   try {
     const save: Partial<DisplaySettings> = {};
@@ -97,5 +104,6 @@ export function cycleDisplay(key: DisplayKey): void {
 export function displayValueText(key: DisplayKey): string {
   const v = display[key];
   if (typeof v === 'boolean') return v ? 'ON' : 'OFF';
+  if (key === 'language') return v === 'ja' ? '日本語' : 'English';
   return v === 'always' ? 'ALWAYS' : v === 'chosen' ? 'WHEN CHOSEN' : 'OFF';
 }

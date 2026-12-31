@@ -1,5 +1,5 @@
 import type { Entity, Group, Mesh, Vector3 } from '@iwsdk/core';
-import type { JudgeKind } from '../game-state.js';
+import type { JudgeKind, Side } from '../game-state.js';
 import type { HandReader } from '../hand-reader.js';
 import type { NetaId, PieceKind } from '../menu.js';
 import type { PieceResult } from '../scoring.js';
@@ -29,8 +29,11 @@ export interface PieceCore {
   netaId: NetaId;
   /** A topping exists (slice cut or taken, gunkan wrapped): the freshness clock runs. */
   hasNeta: boolean;
-  /** The piece rests on the neta hand's fingers. */
+  /** The piece rests on a hand's fingers: the neta hand's, or (netaPassing) still the rice hand's that took it. */
   netaHeld: boolean;
+  netaPassing: boolean;
+  /** The neta onto the fingers of the hand that took it, either one. */
+  holdNeta(side: Side): void;
   hasRice: boolean;
   wasabi: 'none' | 'finger' | 'neta';
   /** Slot 0: the rice (beat 2); 1-3: the kind's own timed touches. */
@@ -65,7 +68,7 @@ export interface Assembly {
   ringOnHand(): boolean;
   /** Station hints for this kind's next step. */
   hints(): void;
-  /** Fills this kind's part of the score (right item, orientation...). */
+  /** Fills this kind's part of the score (right item...). */
   score(r: PieceResult): void;
   reset(): void;
   /** Writes this kind's progress fields for the master. */
@@ -78,13 +81,5 @@ export function normYaw(deg: number): number {
   let d = deg % 360;
   if (d > 180) d -= 360;
   if (d <= -180) d += 360;
-  return d;
-}
-
-/** Difference between two headings as lines (direction ignored), -90..90. */
-export function lineDiff(a: number, b: number): number {
-  let d = (a - b) % 180;
-  if (d > 90) d -= 180;
-  if (d < -90) d += 180;
   return d;
 }

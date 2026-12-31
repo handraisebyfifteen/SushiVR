@@ -4,7 +4,7 @@ import { coach } from './coach.js';
 import { debugLines } from './debug.js';
 import { type FarTarget, FarChooser } from './far-choice.js';
 import { COLOR_DONE, COLOR_HINT, feedback, glowObject } from './feedback.js';
-import { chef, day, prep, shari, type Side } from './game-state.js';
+import { chef, day, prep, shari, type Side, riceOnTable } from './game-state.js';
 import { onHandsChanged } from './handedness.js';
 import { hands, RubTracker } from './hands.js';
 import { AWASEZU_X, AWASEZU_Z, BACK_ROW_Z, HANGIRI_X, HANGIRI_Z, SINK_TOP, SINK_UNIT_Z, TUB_ON_TABLE_X, TUB_ON_TABLE_Z, WORKTABLE_X } from './layout.js';
@@ -163,6 +163,7 @@ export class ShariSystem extends createSystem({}) {
     if (this.serviceBatch) this.followStock();
     this.findWallTools();
     this.updateCooker(delta);
+    this.showTools();
     for (const side of SIDES) {
       this.updateCarried(side, delta);
       this.updatePick(side);
@@ -208,7 +209,7 @@ export class ShariSystem extends createSystem({}) {
     return true;
   }
 
-  /** The hangiri and the paddle hang on the wall when not in use; in the morning they are down on the table. */
+  /** The hangiri and the paddle hang on the wall; while the shari is made they are down on the table. */
   private findWallTools(): void {
     if (this.wallTools.length) return;
     this.world.scene.traverse((o) => {
@@ -216,7 +217,19 @@ export class ShariSystem extends createSystem({}) {
       if (o.name === 'ShariTools') this.wallTools.push(o);
       if (o.name === 'RiceCooker') this.cookerObject = o;
     });
-    for (const o of this.wallTools) o.visible = false;
+  }
+
+  /** Down on the work table from the turning out on; before that (and while a fish is worked on there) on the wall. */
+  private toolsDown(): boolean {
+    return riceOnTable() || (shari.step === 'turnOut' && !prep.tableBusy);
+  }
+
+  private showTools(): void {
+    const down = this.toolsDown();
+    this.hangiri.visible = down;
+    this.shamoji.visible = down || this.carried.includes('shamoji');
+    this.awasezu.visible = down || this.carried.includes('awasezu');
+    for (const o of this.wallTools) o.visible = !down;
   }
 
   /** The ohitsu's rice goes down as the bar uses it (full; src/pantry.ts), and up as a batch in service is scooped in. */
@@ -276,7 +289,7 @@ export class ShariSystem extends createSystem({}) {
     );
     // Standing at the table, turned to it: point at the cooker (or look) and pinch.
     // On full, as the rice goes in, the two amounts: 1 sho to the left of the cooker, 1.5 sho to its right.
-    const atCooker = chef.at === 'table' && chef.facingBack && (shari.step === 'soak' || shari.step === 'light' || shari.step === 'turnOut');
+    const atCooker = chef.at === 'table' && chef.facingBack && (shari.step === 'soak' || shari.step === 'light' || (shari.step === 'turnOut' && !prep.tableBusy));
     const chosen = this.pickCooker(delta, atCooker, atCooker && shari.step === 'soak' && pantryOn());
     if (!chosen) return;
     if (shari.step === 'soak') {
@@ -362,8 +375,7 @@ export class ShariSystem extends createSystem({}) {
     this.lump.visible = false;
     this.restShamoji();
     this.restAwasezu();
-    this.hangiri.visible = this.shamoji.visible = this.awasezu.visible = true;
-    for (const o of this.wallTools) o.visible = false;
+    this.showTools();
     console.log(`[Shari] a batch of the chef's own in service: ${this.batch} sho`);
   }
 
@@ -382,8 +394,9 @@ export class ShariSystem extends createSystem({}) {
     if (!hand?.tracked || !hand.pinchStart || chef.hands[side].holding !== Held.None || this.carried[side] || prep.carrying[side]) return;
     const g = hand.grasp;
     let what: Carried | null = null;
-    const dPaddle = this.carried.includes('shamoji') ? Infinity : g.distanceTo(this.shamoji.position);
-    const dBowl = this.carried.includes('awasezu') ? Infinity : this.tmp.copy(this.awasezu.position).setY(this.awasezu.position.y + 0.06).distanceTo(g);
+    const down = this.toolsDown();
+    const dPaddle = !down || this.carried.includes('shamoji') ? Infinity : g.distanceTo(this.shamoji.position);
+    const dBowl = !down || this.carried.includes('awasezu') ? Infinity : this.tmp.copy(this.awasezu.position).setY(this.awasezu.position.y + 0.06).distanceTo(g);
     // Both in reach (they lie 12 cm apart): the one the work wants now.
     if (dPaddle < PICK_RADIUS && dBowl < PICK_RADIUS) what = shari.step === 'vinegar' ? 'awasezu' : 'shamoji';
     else if (Math.min(dPaddle, dBowl) < PICK_RADIUS) what = dPaddle < dBowl ? 'shamoji' : 'awasezu';

@@ -328,7 +328,7 @@ export class PrawnSystem extends createSystem({}) {
         this.skewerGrab = { side, from: hand.grasp.clone(), out: true };
         return;
       }
-      if (this.peeled && onBody && side === chef.netaSide) return this.toFingers();
+      if (this.peeled && onBody) return this.toFingers(side);
       // Peeling: the neta hand holds the body (the rice hand then pulls the head off).
       if (!this.peeled && !this.skewered && (this.cooked || !prawn.boil) && onBody && side === chef.netaSide) {
         this.holdSide = side;
@@ -404,12 +404,12 @@ export class PrawnSystem extends createSystem({}) {
     console.log('[Prawn] peeled: the head and shell off (into the trash), the tail fan on');
   }
 
-  /** The peeled prawn onto the neta hand's fingers: the nigiri's topping from here. */
-  private toFingers(): void {
+  /** The peeled prawn onto that hand's fingers: the nigiri's topping from here. */
+  private toFingers(side: Side): void {
     if (pieceApi.hasNeta()) return;
     const neta = prawn.boil ? 'BoiledPrawn' : 'RawPrawn';
     this.clear();
-    pieceApi.take(neta);
+    pieceApi.take(neta, side);
     coach.done('prawnFingers');
     console.log(`[Prawn] onto the fingers: ${neta}`);
   }

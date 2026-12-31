@@ -40,6 +40,14 @@ no game time passes (`src/pause.ts`): customers do not lose patience, timers
 and flames stand still, a "Paused" sign shows, and what the hands held is still
 held when you come back.
 
+**The bar fits you**, sitting or standing: a moment after you enter VR the
+view blinks, and the stool is under you, the bar in front of you and your eyes
+at the seated chef's height (`src/place-system.ts`). It is fitted again after
+the headset's own recentre, and by the "Fit the bar to me" line on the small
+tag beside the board (an empty hand pinches it; look ahead for the two seconds
+after). The tag's other line starts the same game or stage again, once you
+have said yes.
+
 Read this in Japanese: [README.ja.md](README.ja.md)
 
 ## Getting started
@@ -74,10 +82,10 @@ single constant (`CHEF_LEFT_HANDED` in `src/tuning.ts`) swaps them.
 **Around you** (a Showa-era sushi bar): the kitchen floor is one step above
 the customer side. You sit in the middle of a 1 m chef's aisle. In front of
 you is the 1 m cutting board (36 cm deep) on a stainless cold table, with the wasabi dish and tezu bowl
-(vinegar water) side by side at its right-back corner (pinch to move either;
+(vinegar water) side by side at its right-back corner (hold a pinch for 0.6 s to move either;
 the spot is remembered; the wasabi's dish is kept turned over except while
 the bar is open), the nori tin (red, its lid opening as your hand comes
-near) and a box of kitchen paper at its left-back corner, the styrofoam ice box of the morning's fish on the counter
+near while the order uses nori: a gunkan or a roll) and a box of kitchen paper at its left-back corner, the styrofoam ice box of the morning's fish on the counter
 beside the board's left end (put away once the bar opens), a trash bin at
 your left foot, the bamboo
 mat (makisu) rolled up at its left edge (it lies open in front of you while
@@ -119,13 +127,14 @@ back and belly, lean / medium fatty
 sweet shrimp, scallop, ark shell, egg cockle, sea eel, hamaguri (煮はま) and the inari pouches,
 then, at the right end, sea urchin, salmon roe and the roll fillings (cucumber,
 gourd strips (bought simmered), pickled radish, plum paste, shiso; the tekka roll's tuna is cut
-from the lean tuna saku to order). The left
-(neta) hand takes the neta; the right-end items are the right hand's (the
+from the lean tuna saku to order). Either
+hand takes anything from it, whichever is nearer; the right-end items are the
+gunkan toppings and the roll fillings (the
 uni, its lobes laid in overlapping rows on a white-wood ori with a small
 wooden spatula, and the salmon roe in a small rustic stoneware bowl with a spoon,
-for gunkan, and the roll fillings). Five sliding doors open by themselves
+and the fillings). Five sliding doors open by themselves
 for either hand. As a hand reaches in, the item nearest the fingers glows
-with its name (amber if it is the other hand's), and the items behind the
+with its name, and the items behind the
 open door float twice life size above the case, each named, so the close
 neighbours are easy to tell apart. Twenty-five of them make nigiri:
 fourteen are cut from a block (the tuna, bonito back and belly, white fish
@@ -149,7 +158,7 @@ range are a step away from the stool, and the sink too while there is a
 whole fish to wash (from the stool only the basin's front edge is in
 reach). Turned round, point at one of them and pinch: the view blinks and
 you stand in front of it (from the range the ice box is in reach too,
-turned to the bar). Point at the other
+turned to the bar). Walking there does as well. Point at the other
 one to move along, or turn to the bar and point at the board to sit down
 again. Once the bar opens you are back on the stool (`src/place-system.ts`).
 
@@ -250,7 +259,7 @@ and the pots go on first, the fish is cut while they cook.
    held over the basin and scrubbed with the other hand, then dried with
    the cloth that hangs on the sink's front edge (that hand pinches it,
    rubs the insert, and lets it go: it hangs back), and let go on the
-   sink's end strip by the whetstone, where it stacks upside down. The
+   sink's end strip, where it stacks upside down. The
    master asks for this before the fish
    under them, and the bar does not open with them left (the part-timer's
    cleanup covers them).
@@ -348,26 +357,36 @@ and the pots go on first, the fish is cut while they cook.
    dish cabinet. Turn round, point at the drainboard (the sink's far end, on
    your left) to stand in front of it and take a fish from the box, then
    point at the sink to stand at it.
-   - Washing (水洗い): lay a fish on the wash board across the basin. Pinch
-     the scaler on the strip right of the basin and scrape it over the fish
-     again and again until the scales are off; pinch the fish and lift it a
-     little to turn it over (end over end: a fish is worked belly toward
-     you), scale that side, and turn it back, head left and belly toward you.
-     Grip the deba beside the scaler with a fist and cut off the head, open
-     the jack's belly, pull the guts out with the right hand while the left holds the
-     fish, then rub the belly clean under the tap. The head and guts go in
-     the trash bin by the sink.
-   - Filleting: carry the washed fish back to the board. The jack in three
-     pieces (三枚おろし): it lies head left, belly toward you; cut along the
-     belly and the back to the bone, lift the fillet off; turn it over (the
-     head stays left, the back toward you now), the same again; the bone is
-     thrown out. The flounder in five (五枚おろし), dark side up, head left,
+   - The board for the fish lies on the work table, right of the sink; it
+     stays there till the last whole fish has left it. Point at the work table
+     to stand at it and let the fish go over the board. The deba lies on its
+     rest at the board's right end: pinch its handle and hold it in your
+     fist. With its edge scrape the scales off, tail to head (a stroke or two
+     for the jack; the flounder's are shaved off with the blade laid flat);
+     with the other hand pinch the tail and take it over to the other side to
+     turn the fish (end over end: a fish is worked belly toward you), scale
+     that side, and turn it back, head left and belly toward you. Then cut off
+     the head, open the jack's belly, put the deba down, and pull the guts out
+     with the right hand while the left holds the fish. The head and guts go
+     in the trash bin by the sink.
+   - Washing (水洗い), once, after the guts: carry the fish into the sink and
+     let it go, open the tap, take the palm brush (パームたわし) from the
+     basin's right and scrub the fish in the water for a moment. Open the hand
+     and the brush is back in its place; shut the tap and carry the fish back
+     to its board. Once the filleting has begun, no water touches it.
+   - Filleting, on the same board. The jack in three
+     pieces (三枚おろし): turn it by the tail, so that its neck is at your
+     knife hand; lay the blade flat, in at the neck, and take it along the
+     backbone to the tail: the fillet is off (the scutes are cut through with
+     it). Turn it over with the other hand (the neck stays there), the same
+     again. The flounder in five (五枚おろし), dark side up, head left,
      belly toward you: down the middle to the bone and along the fins on
      both edges, the back and belly fillets lifted; turned over (head left),
      the same on the white side.
-   - Each fillet: the belly bones shaved off, the pin bones pulled with the
-     tweezers (on the board's back row: pinch them, touch a bone with the
-     tips and lift), the skin pulled off with the knife (mid-sized fish are
+   - Each fillet: the belly bones shaved off and the pin bones pulled with the
+     tweezers (at the board's back: pinch them, touch a bone with the
+     tips and lift), still beside the sink; the bones are thrown out. Then the
+     fillets go to the bar on a tray, onto the manaita: the skin pulled off with the knife (mid-sized fish are
      skinned before the saku), then split into back and belly saku; the
      flounder's fillets have their engawa cut off instead. The hamachi half:
      unwrapped, belly bones, pin bones, skin, then back and belly.
@@ -376,16 +395,16 @@ and the pots go on first, the fish is cut while they cook.
    Every saku and engawa goes into the case.
    - On the full difficulty, the kohada and the saba too (the shop's way:
      cured on the day). The kohada come whole, eight a day, one a piece
-     (丸づけ). They lie loose on the wash board's right, a bowl of ice on its
+     (丸づけ). They lie loose on the right of that board, a bowl of ice on its
      left (not laid out in rows). Many of the same fish are done a stage at a
      time (a small bar's way of working): the scales off, then each fish in
      turn to the middle, its head cut off (each on its own, never a row at
      once) and onto the ice; once every head is off, each from the ice, its
      dorsal fin cut off along the back, its belly cut off, then the guts
-     out with the knife's tip (a kohada is not slit); all washed and back on the ice. On the
-     board, every fish opened from the belly first, then every backbone
+     out with the knife's tip (a kohada is not slit); all washed. Back on
+     the same board, every fish opened from the belly first, then every backbone
      shaved out, laid in a row, overlapping. Every whole fish lies head
-     left, belly toward you, at the sink and on the board (a left-handed
+     left, belly toward you, all through (a left-handed
      chef's the other way); only scaling and cutting off fins don't mind
      which way it lies. The
      saba is washed and filleted like the jack, belly and pin bones out, its
@@ -437,10 +456,11 @@ and the pots go on first, the fish is cut while they cook.
    go over the case.
 8. Clean up: wipe and put the knife down; pinch the board's near edge, turn
    around, wash it under the faucet (rub it with the other hand), let go
-   over the sink to stand it up to drain, then after a moment take it back
+   over the sink to stand it up to drain (the tap, shut, swings aside), then
+   after a moment take it back
    to the counter. Every burner must be off. Wash your hands with soap.
    Then the knife's morning edge: take the knife, turn around, pinch the
-   whetstone on the sink's end strip and let it go in the basin (it comes
+   whetstone (it is kept under the work table beside the rice cooker, and is up on the table's back corner for this) and let it go in the basin (it comes
    back dark, wetted), press the blade with the other hand and draw it back
    and forth along the stone (the blade point over the stone), then dip the
    blade in the basin to rinse off the slurry, turn back and wipe it, and put
@@ -473,20 +493,25 @@ scraps and washes the board. There are no wages: they are simply called in
 or not. On the easy difficulty the cook has also readied every case item
 you do not prep.
 
-**Opening**: turn to the sink, pinch the soap pump, open the tap (pinch or
-grip the lever over the spout: it lifts and the water runs), hold both hands
+**Opening**: turn to the sink, hold your left hand under the soap's nozzle and
+press the pump down with your right (no pinch: the way down counts), open the
+tap (pinch or grip the lever over the spout with your right hand, the left if you
+play left-handed: it lifts and the water runs; it stays shut while there is
+nothing to wash), hold both hands
 side by side under the faucet for about three seconds (no rubbing), then
 pinch or grip the towel at the sink's front edge with either hand for a
 second. After the prep and the cleaning, this wash lets you hang the noren.
 The lever again shuts the tap; the water runs till you do, and the master
 reminds you if you turn away from it. Nothing is washed at the sink (hands,
 cloth, board, inserts, fish, salted trays, whetstone, blade) without running
-water. During service wash with water only; soap now would make the food smell of it.
+water. Soap is for before the work and after it (the start, the end of the prep,
+and the end of a full day): while working, wash with water only. In the prep the
+pump gives none then; during service soap would make the food smell of it.
 
 **One order** (the card above the customer shows a picture of the item, its
 name and whether wasabi is wanted):
 
-1. Left hand: reach to the case; the glass door in front of the item under
+1. Either hand, the nearer one: reach to the case; the glass door in front of the item under
    your fingers slides open by itself. Pinch the ordered block and set it
    on the board; the door closes once you have taken it. A wrong one glows
    amber; pinch it back into the case (the door opens for it again). A
@@ -494,28 +519,45 @@ name and whether wasabi is wanted):
    your fingers instead: go on at step 4; a wrong one is not taken. A hand
    that needs washing cannot touch the fish. While a door is open the order
    ticket shows on the machine housing at the left end.
-2. Right hand: take the knife by its handle: hook the fingers round it (a pinch
-   or a fist works too). With the left palm resting on the block, draw the blade toward you along the
-   white guide line at its cut end: one slice, and the block, a slice
-   shorter, goes back to the case.
+2. Right hand: take the knife by its handle: pinch it (or close the hand on
+   it) and hold it in your fist. The blade comes out by the thumb and turns
+   with your wrist (`src/knife-hold.ts`). With the left palm resting on the block, draw the blade toward you along the
+   guide line at its cut end: one slice, and the block, a slice
+   shorter, goes back to the case. The line runs slantwise (45°; the tamago's
+   straight across): cut straight across, a slice of a saku is too small for a
+   topping. It runs from the far side at the cut end in to the near side, so the
+   cut face looks at you. Near the line the blade settles onto it, the line
+   turns green, and only the draw toward your chest counts, not the hand's
+   tremble.
    Wipe the blade on the wet cloth before opening your hand to put it down.
-3. Left hand: pinch the slice; it rests on your fingers.
-4. Right hand: dip in the tezu bowl (beat 1), reach down to the rice tub on
-   your right and hook the index, middle and ring fingers into the rice
+3. Pinch the slice; it rests on your fingers. The nigiri is made with the neta
+   on the left hand and the rice in the right: a slice (or a ready-cut piece)
+   taken with the right hand goes over to the left as you bring the hands
+   together.
+4. Right hand: dip the index and middle fingertips in the tezu bowl (beat 1), reach
+   down to the rice tub on your right and hook the index, middle and ring
+   fingers into the rice, or scoop with the whole hand like a digger's bucket
    (beat 2, judged): it is in your hand at once. Without tezu no rice comes.
-   It is a loose lump; a fist rounds it.
+   It is a loose lump; a fist rounds it. To put it back, bring the hand over
+   the tub again and open it (the hand must empty before it can take the knife).
 5. If wasabi is ordered: on the way up from the tub, keep the rice in your
    other fingers and bring the right index finger down to the wasabi dish,
    then touch the slice. Wasabi can only be taken while holding the rice.
 6. Bring the palms together: the rice settles on the neta. A ring now
    shrinks to a target ring on every beat.
-7. Touch 1: right fist on the beat.
-8. Push the left hand gently forward while curling its fingers: the piece
-   rolls over, neta on top.
-9. Touch 2: pinch the piece on the beat.
-10. Keep pinching and turn the piece clockwise, with the hand or between the
-    fingers (a left-handed chef anticlockwise): it turns along, half round.
-11. Touch 3: pinch on the beat. The piece is done.
+7. Touch 1: close the right hand on the piece on the beat, as a fist or a
+   pinch. One press is one touch: loosen the hand before the next.
+8. Tilt the right hand on the piece: it rolls over with it, neta on top (or
+   push the left hand gently forward while curling its fingers).
+9. Touch 2: close the hand on the beat again.
+10. With the right hand on the piece, turn it clockwise (a left-handed chef
+    anticlockwise): the piece turns along, half round. No pinch is needed,
+    though turning it between pinched fingers works too. Short swings add up,
+    and the piece never turns back.
+    A press too light for the headset to read holds nothing up: a wide swing
+    of the hand rolls the piece over (or, with the neta on top, turns it round)
+    and stands for the press before it, with nothing marked down.
+11. Touch 3: close the hand on the beat. The piece is done.
 
    The shari is shaped through the work, the way the shop's owner shapes it:
    a funagata (舟形: a flat bottom, a gently domed top, ends rounding off),
@@ -526,22 +568,34 @@ name and whether wasabi is wanted):
    abalone, scallop) bend less. The shapes are in
    `src/scene-assets/lib/nigiri-form.ts`; the `nigiri-stages` asset lays them
    out side by side for inspection.
-12. Pinch it, carry it over the case and let go on the geta. Turn your hand
-    while carrying to set its heading. The geta is a little beyond a seated
+12. Pinch it, carry it over the case and let go on the geta: it turns to the
+    customer by itself. Letting go nearer to the geta than to your left hand
+    is enough. The geta is a little beyond a seated
     chef's straight arm, so letting go above the case's far half (coming in
     from above, over the glass) counts: the piece lands on the geta
     (`GETA_ZONE_*` in `src/layout.ts`; `npm run layout` prints the reach).
-13. Hold a fist over the geta for a second to serve.
+    That serves it, at once. Only a piece still wanting its tsume
+    waits there (see **Tsume** below).
+    A piece put there before anything was ordered waits for the order that
+    fits it.
 
 **The master** is a voice and a pair of see-through hands (he has no body):
 he helps with the basic process, without text walls. If you stop making
 progress on a step, he says what comes next in two or three words above the
 place to act, with a wooden clack. If you stay stuck, see-through blue hands
-show the motion in a loop until you start it yourself. A mistake gets a word
+show the motion in a loop until you start it yourself. The cut of a saku and
+the shaping (the three touches, the roll-over, the half turn) he shows at once,
+word and hands together. A mistake gets a word
 right away (for example "Not that fish"). After a serve he says "Good." for
 an excellent piece or "Again." for a bad one. Once you
 have done a step three times he stays quiet about it. The timings are in
 `src/tuning.ts` (`MASTER_*`).
+
+In the morning prep he says more: a prep stage begins with what it asks for;
+the word stays up till its step is done and follows the hand (first what to
+pinch, then where to open the fingers); a word whose place is out of sight
+comes before the eyes with an arrow the way to turn; and a see-through hand
+points and pinches for a step to another place.
 
 **A gunkan** (sea urchin or salmon roe) is made on the cutting board, not in
 the palm:
@@ -567,19 +621,20 @@ the palm:
    wooden spatula on the uni's ori, the spoon in the roe bowl); let go over
    the gunkan and the topping is on (three uni lobes laid lengthwise, or a
    spoonful of roe). A wrong topping is not taken.
-6. Pinch it onto the geta and hold a fist to serve, as for a nigiri. The
+6. Pinch it, carry it to the geta and let go: served, as a nigiri is. The
    nori softens, so freshness runs from the wrap; a gunkan has no head end,
    so any heading is fine.
 
 **An inari** (Kanto style, a plump tawara with its mouth folded under):
 
 1. Right hand: tezu and rice as for a nigiri.
-2. Left hand: pinch a seasoned pouch from the case (they sit in a stainless
+2. Pinch a seasoned pouch from the case (they sit in a stainless
    insert pan, straight from the pack with their broth); it lies open on
-   your fingers.
+   your fingers. Taken with the right hand, before the rice, it goes over to
+   the left as you bring the hands together.
 3. Bring the palms together: the rice goes into the pouch.
 4. Make a fist with the left hand on the beat: the mouth folds shut.
-5. Onto the geta and serve. No wasabi.
+5. Onto the geta and let go: served. No wasabi.
 
 **A roll** (hosomaki: gourd strips, cucumber, pickled radish, plum and
 shiso, plum and cucumber; and the tekka, a medium-thick roll):
@@ -606,19 +661,20 @@ shiso, plum and cucumber; and the tekka, a medium-thick roll):
    halves into thirds); the others into eight (halve, lay the four side by
    side, halve again); the tekka into four (halve, lay the halves side by
    side, halve again). Wipe and put the knife down.
-7. Pinch the pieces (they stand cut face up) onto the geta and serve.
+7. Pinch the pieces (they stand cut face up) onto the geta and let go: served.
 
 **Serving etiquette**: the first piece for a new customer goes straight
 across the geta; the customer reaches for it and shows which hand they use.
-From then on place pieces diagonally, head end (the thick end of the slice)
+From then on pieces lie diagonally, head end (the thick end of the slice)
 toward the customer, sloping from the customer's upper left to lower right
-for a right-handed guest and mirrored for a left-handed one. A slice with a
+for a right-handed guest and mirrored for a left-handed one. The piece turns
+that way by itself as you let go, and costs no points. A slice with a
 skin edge (bonito, striped jack, cured mackerel) shows it on the customer's
 right when cut at the guide line.
 
 **Grades**: every piece served (a roll is one order) is graded Excellent /
 Good / Poor / Bad from the four timed beats, wasabi, the tsume (see below),
-orientation, hospitality (handedness), freshness since the cut, and hygiene (unwashed
+freshness since the cut, and hygiene (unwashed
 hands, a dirty board, soap during service, an unwiped knife, the wet
 cloth taken up with the piece's neta or rice in hand); the grade
 and small icons for what to improve appear above the customer. The grade
@@ -632,12 +688,14 @@ no part named is two pieces, back and belly, one after the other.
 little tsume, no wasabi. With the piece finished (on the fingers or on
 the geta), pinch the brush by its handle from the tsume pot on the
 counter right of the board, give the piece one short stroke, and let go
-(the brush goes back into its pot); the neta takes a dark gloss. Served
+(the brush goes back into its pot); the neta takes a dark gloss. Let go on
+the geta without it, the piece waits there for the brush and is served once
+it is on; a fist held over the geta for a second sends it as it is. Served
 without it (or with tsume on anything else) the piece loses 10 points and
 shows the tsume mark. In practice mode, Tab does it.
 
 **Kuruma-ebi** (the shop's way): the case holds them live, and each order
-says boiled or raw. Take one from the case with the left hand and let go
+says boiled or raw. Take one from the case with either hand and let go
 over the board. Boiled: a bamboo skewer lies in line behind its tail;
 pinch the skewer's flat end and push it away along the belly (it keeps
 the prawn straight). Take it by the skewer and let go over the pot of
@@ -723,8 +781,8 @@ puts another batch of 1 sho in to soak and goes on through its steps) and Enter 
 ingredient into its pot or out to the case, the net, the bonito belly),
 each stepping there and turning as needed; / steps to where you look (the
 work table, the range, the sink, or back to the board), and Tab does
-whatever the master is asking for (the whole fish's work too: the scaler,
-turning it over, the deba, rinsing, the tweezers). For a gunkan, Space squeezes the rice, H sets it on the board, Z wraps a nori strip round it (the right index finger holding its end), and 4
+whatever the master is asking for (the whole fish's work too: the deba,
+turning it over, rinsing, the tweezers). For a gunkan, Space squeezes the rice, H sets it on the board, Z wraps a nori strip round it (the right index finger holding its end), and 4
 on a sea urchin or salmon roe order puts the topping on. For an inari, 4
 takes a pouch, H fills it and Space folds it shut on the beat. For a roll,
 Z lays the nori on the mat, U spreads the rice, 4 lays the next filling, I
@@ -733,8 +791,9 @@ rolls, Space squeezes, Tab lifts the roll off the mat onto the board, and X
 moves the emulated hands to a place and makes the gesture there; the game
 judges it exactly as it judges real hands, so mistakes still count. The timed
 gestures happen when you act: hold L to reach into the rice tub and let go on
-the beat, and press Space on the beat for each of the three touches. Q and E
-turn a carried piece 45 degrees. Press P again to hand control back to the
+the beat (Shift+L puts the rice back), and press Space on the beat for each of the three touches. M
+carries the finished piece to the geta, and M again lets go: it is served. S sends a piece that waits on the
+geta for its tsume without it. Press P again to hand control back to the
 emulator. The \` key turns on shaky hands (Shift+\` with another seed): the
 hands wobble and now and then the headset loses one for a moment, more often
 with the hands together, to try the game against hand tracking without a
@@ -744,7 +803,10 @@ headset. Shift+D wears the edge down to nearly nothing, to try a dull knife
 **Hand tracking**: Meta's hand design guides set the tolerances. A hand the
 headset loses for under 0.4 s keeps its pose and grip (`LOST_GRACE_MS` in
 `src/hand-reader.ts`), so one hand briefly hiding the other while shaping a
-piece does not drop it. With no vibration in the hands, every take, put
+piece does not drop it. The knife stays in hand for up to a second after the
+hand is lost, and the saku counts as held for a second after the left hand
+lifts or is hidden. The knife, and the piece lying in a hand, follow the hand
+with its tremble taken out (`src/steady.ts`). With a saku or a roll waiting to be cut, the knife also points mostly the way of the cut, whichever way the wrist swings (`KNIFE_AIM`). With no vibration in the hands, every take, put
 down, press and result has a short synthesized sound (`src/sfx.ts`).
 
 **Eye tracking (Meta VR Glasses)**: on a device that tracks the eyes, what
@@ -769,14 +831,17 @@ them. To try the glasses in the emulator, set `dev.emulator.device` in
 | `src/prep.ts` | The morning prep: each task, what it is made from and which case items it fills |
 | `src/fish-order.ts` | The difficulty, the fish shop's order (amounts) and the case kept from day to day |
 | `src/fish-order-system.ts` | The morning's case stock, ordering from the case, the order slip, the difficulty sign, the day's close |
-| `src/place-system.ts` | Where the chef stands: the stool, or a step back at the work table or the range |
+| `src/place-system.ts` | Where the chef stands: the stool, or a step back at the work table or the range, stepped or walked to; the bar fitted to the player |
+| `src/restart-tag-system.ts` | The small tag beside the board: fit the bar to me, start again |
+| `src/knife-hold.ts` | How a knife is taken and held: through the fist, turning with the wrist, its blade laid to the cut near the line |
+| `src/steady.ts` | Takes the hand's tremble out of what it holds (the knife, the piece) |
 | `src/shari-system.ts` | The shari: the gas rice cooker, the hangiri, the awasezu, the paddle, the ohitsu |
 | `src/range-system.ts` | The gas range: the pots, their knobs and heat, the hamaguri out onto the board, and the bonito belly on skewers |
 | `src/tsume-system.ts` | The tsume pot and its brush on the counter right of the board |
 | `src/prawn-system.ts` | The kuruma-ebi to order: on the board, the skewer, the pot on the boil, the ice water, peeling, onto the fingers |
 | `src/tap-system.ts` | The sink's tap: the lever over the spout opens and shuts it, the water and its sound; everything washed there asks `tap.wash()` (`src/game-state.ts`) |
 | `src/tamago-system.ts` | The full difficulty's tamago: the suribachi from the cupboard under the sink, the scallops ground in it, the eggs tapped in, mixed with chopsticks till frothy; the square pan from its hook onto a burner, heated and oiled, the batter poured, baked low, tossed once with the chopsticks, the lid pressed on and the tamago turned out onto it, cooled, into the case, the pan wiped with paper |
-| `src/scene-assets/lib/fillet-look.ts` | Stage 4's fish (a whole striped jack and flounder, a hamachi half), their fillets and filleting steps, and the sink's tools (wash board, fish box, scaler, deba, tweezers) |
+| `src/scene-assets/lib/fillet-look.ts` | Stage 4's fish (a whole striped jack and flounder, a hamachi half), their fillets and filleting steps, and the back row's tools (the fish's board, fish box, deba, palm brush, carrying tray, tweezers) |
 | `src/tuning.ts` | Every gameplay number: timings, tolerances, what keeps from day to day |
 | `src/day-tally.ts` | The day's results: the pieces served and how many of each grade (shown on the board by the telephone; there is no money) |
 | `src/layout.ts` | Every bar dimension (counter depths, aisle width, heights, the reach model); run `npm run layout` after editing |

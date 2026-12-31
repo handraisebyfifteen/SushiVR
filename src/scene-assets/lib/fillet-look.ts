@@ -12,6 +12,7 @@ import {
   Shape,
   SphereGeometry,
   Vector3,
+  TorusGeometry,
 } from '@iwsdk/core';
 import type { NetaId } from '../../menu.js';
 import { fishSakuGeometry, prepMaterial, roundedBlock } from './neta-look.js';
@@ -353,6 +354,10 @@ const JACK: Sta[] = [
 ];
 /** The head comes off behind the gill cover. */
 const JACK_GILL = -0.11;
+/** Where it is pinched by the tail. */
+const TAIL = 0.14;
+/** The knife's way over a fish with few scales (m). */
+const FEW_SCALES = 0.15;
 
 const jackBack = new Color('#4E6C77');
 const jackUpper = new Color('#93A6AD');
@@ -370,12 +375,14 @@ function jackSkin(u: number, out: Color): Color {
 const jackFlank = (p: Vector3, _n: Vector3, out: Color) => jackSkin(p.z / Math.max(0.006, at(JACK, p.x).w), out);
 
 /**
- * A whole striped jack (about 1.2 kg, 36 cm), on its side. Washed at the
- * sink: scaled on both sides, the head off behind the gills, the belly
- * opened and the guts out, rinsed under the tap. Then on the board, belly
- * toward the chef: cut along the belly and the back to the bone, the fillet
- * lifted; turned, the same again; the bone thrown out. Each fillet: belly
- * bones shaved off, pin bones pulled with the tweezers, skinned with the
+ * A whole striped jack (about 1.2 kg, 36 cm), on its side. On the
+ * board beside the sink: scaled on both sides, the head off behind the
+ * gills, the belly opened and the guts out; washed once in the sink with the
+ * palm brush. Back on that board it is turned by the tail so that its neck is at the knife hand, and the blade,
+ * laid flat, goes in there and along the backbone to the tail: the fillet is
+ * off (the owner's way, 2026-12-31; the scutes, ぜいご, are cut through with
+ * it). Turned over, the same again; the bone thrown out. Each fillet: belly
+ * bones shaved off, pin bones pulled with the tweezers; then at the bar skinned with the
  * knife (the user's shop: mid-sized fish are skinned before the saku), then
  * split into back and belly saku. Four saku, all into the case.
  */
@@ -463,40 +470,32 @@ function roundFish(o: RoundFish): PrepMaterialLook {
   filletParts(root, A, materials);
   filletParts(root, B, materials);
   const T = 2 * 0.024;
+  const BONE = { y: T / 2, from: 1 } as const;
   const steps: PrepStep[] = [
     // At the sink (水洗い): head on the chef's left, belly toward the chef.
-    { kind: 'scale', part: 'ScalesTop', say: 'Scaler: scrape tail to head', sink: true },
+    // Few scales on these (the owner, 2026-12-31): a stroke or two takes them off.
+    { kind: 'scale', part: 'ScalesTop', rub: FEW_SCALES, say: 'Scrape the scales off: tail to head', back: true },
     // The owner: a fish is worked belly toward you, the head cut too. Turned over end over end for the other side's scales, then back.
-    { kind: 'turn', at: new Vector3(0.07, T, 0), lie: 'endOver', say: 'Turn it over: belly toward you', sink: true },
-    { kind: 'scale', part: 'ScalesBottom', say: 'And the other side', sink: true },
-    { kind: 'turn', at: new Vector3(0.03, T, 0), lie: 'up', say: 'Turn it back: head left, belly toward you', sink: true },
-    { kind: 'cut', axis: 'z', at: JACK_GILL, mid: 0, len: 0.13, shift: [['Head', -0.03, 0]], scrap: ['Head'], say: 'Off with the head', sink: true },
-    { kind: 'cut', axis: 'x', at: 0.045, mid: -0.07, len: 0.08, show: ['Guts'], say: 'Open the belly', sink: true },
+    { kind: 'turn', at: new Vector3(TAIL, T / 2, 0), lie: 'endOver', say: 'Turn it over: belly toward you', back: true },
+    { kind: 'scale', part: 'ScalesBottom', rub: FEW_SCALES, say: 'And the other side', back: true },
+    { kind: 'turn', at: new Vector3(-TAIL, T / 2, 0), lie: 'up', say: 'Turn it back: head left, belly toward you', back: true },
+    { kind: 'cut', axis: 'z', at: JACK_GILL, mid: 0, len: 0.13, shift: [['Head', -0.03, 0]], scrap: ['Head'], say: 'Off with the head', back: true },
+    { kind: 'cut', axis: 'x', at: 0.045, mid: -0.07, len: 0.08, show: ['Guts'], say: 'Open the belly', back: true },
     {
       kind: 'pull', netaAt: new Vector3(0.05, T, 0), riceAt: new Vector3(-0.075, gs.t, 0.05), parts: ['Guts'],
-      shift: [['Guts', 0, 0.025]], scrap: ['Guts'], say: 'Pull the guts out', sink: true,
+      shift: [['Guts', 0, 0.025]], scrap: ['Guts'], say: 'Pull the guts out', back: true,
     },
-    { kind: 'rinse', at: new Vector3(-0.075, gs.t, 0.045), say: 'Wash it under the tap', sink: true },
-    // On the board (三枚おろし) it lies as it was washed: head left, belly toward the chef (the owner: always so).
-    { kind: 'cut', axis: 'x', at: 0.036, mid: 0.005, len: 0.2, say: 'Along the belly, to the bone' },
-    { kind: 'cut', axis: 'x', at: -0.036, mid: 0.005, len: 0.21, say: 'Along the back, to the bone' },
-    {
-      kind: 'pull', netaAt: new Vector3(0.09, 0.03, 0), riceAt: new Vector3(-0.05, T, 0.012), parts: ['FilletTop'],
-      hide: ['FilletTop'], show: filletNames(A), say: 'Lift the fillet off',
-    },
-    // Turned over on its length, the head stays left: the back toward the chef now.
-    { kind: 'turn', at: new Vector3(0.07, 0.03, 0), lie: 'over', say: 'Turn it over: head left' },
-    { kind: 'cut', axis: 'x', at: 0.036, mid: 0.005, len: 0.21, say: 'Along the back, to the bone' },
-    { kind: 'cut', axis: 'x', at: -0.036, mid: 0.005, len: 0.2, say: 'Along the belly, to the bone' },
-    {
-      kind: 'pull', netaAt: new Vector3(0.09, 0.02, 0), riceAt: new Vector3(-0.05, T, -0.012), parts: ['FilletBottom'],
-      hide: ['FilletBottom'], show: filletNames(B), scrap: ['Bone'], say: 'Lift it off the bone',
-    },
-    // Each fillet: belly bones, pin bones; then skin, back and belly (cured whole, the skin stays on).
-    bonesStep(A),
-    bonesStep(B),
-    pinsStep(A),
-    pinsStep(B),
+    { kind: 'rinse', at: new Vector3(-0.075, gs.t, 0.045), say: 'Scrub it with the palm brush, under the tap', back: true },
+    // Back on its board, and no water from here on (三枚おろし): the neck to the knife hand, the blade flat along the backbone from there to the tail.
+    { kind: 'turn', at: new Vector3(TAIL, T / 2, 0), lie: 'endOver', say: 'Over by the tail: neck to your knife hand', back: true },
+    { kind: 'cut', axis: 'x', at: 0, mid: -0.01, len: 0.24, bone: BONE, hide: ['FilletBottom'], show: filletNames(B), say: 'Blade flat along the bone: neck to tail', back: true },
+    { kind: 'turn', at: new Vector3(-TAIL, T / 2, 0), lie: 'endUp', say: 'Turn it over: the neck stays there', back: true },
+    { kind: 'cut', axis: 'x', at: 0, mid: -0.01, len: 0.24, bone: BONE, hide: ['FilletTop'], show: filletNames(A), scrap: ['Bone'], say: 'And the other side: neck to tail', back: true },
+    // Each fillet: belly bones, pin bones (there too: the owner, 2027-01-01); then to the manaita at the bar: skin, back and belly (cured whole, the skin stays on).
+    bonesStep(A, true),
+    bonesStep(B, true),
+    pinsStep(A, true),
+    pinsStep(B, true),
     ...(o.cure ? [] : [skinStep(A), skinStep(B), splitStep(A, 'Split into back and belly'), splitStep(B, 'Split into back and belly'), DRY_STEP]),
   ];
   return {
@@ -507,6 +506,7 @@ function roundFish(o: RoundFish): PrepMaterialLook {
     alongX: true,
     boardAt: [-0.14, 0.065],
     pileAt: [0.3, 0.15],
+    workAt: [-0.085, 0.05],
     turnable: { group: fish, thickness: T },
     steps,
     products: o.cure
@@ -559,6 +559,7 @@ function shrink(look: PrepMaterialLook, k: number): PrepMaterialLook {
       s.at *= k;
       s.mid *= k;
       s.len *= k;
+      if (s.bone) s.bone = { ...s.bone, y: s.bone.y * k };
     } else if (s.kind === 'pull') {
       s.netaAt.multiplyScalar(k);
       s.riceAt.multiplyScalar(k);
@@ -634,14 +635,14 @@ const ajiFlank = (p: Vector3, _n: Vector3, out: Color): Color => {
 const DRY_STEP: PrepStep = { kind: 'wipe', say: 'Pat the saku dry with paper' };
 
 /** Belly bones (腹骨) shaved off flat, along their strip. */
-function bonesStep(f: FilletSpec): PrepStep {
+function bonesStep(f: FilletSpec, back = false): PrepStep {
   const b = f.bones!;
   const sakuW = f.saku.find((s) => s.side === b.side)?.W ?? f.saku[0].W;
   const z = f.cz + b.side * (sakuW - b.W / 2 - 0.004);
-  return { kind: 'cut', axis: 'x', at: z, mid: f.cx - f.L / 2 + 0.004 + b.L / 2, len: b.L + 0.02, low: true, scrap: [`Bones${f.id}`], say: 'Shave off the belly bones' };
+  return { kind: 'cut', axis: 'x', at: z, mid: f.cx - f.L / 2 + 0.004 + b.L / 2, len: b.L + 0.02, low: true, scrap: [`Bones${f.id}`], say: 'Shave off the belly bones', back };
 }
-function pinsStep(f: FilletSpec): PrepStep {
-  return { kind: 'pins', pins: pins(f.id, f.pins ?? 0), say: 'Tweezers: pull the pin bones' };
+function pinsStep(f: FilletSpec, back = false): PrepStep {
+  return { kind: 'pins', pins: pins(f.id, f.pins ?? 0), say: 'Tweezers: pull the pin bones', back };
 }
 /** The skin pulled off with the knife (皮引き): flat along the board, under the flesh. */
 function skinStep(f: FilletSpec): PrepStep {
@@ -766,7 +767,8 @@ export function flounder(): PrepMaterialLook {
   fish.add(guts);
   fish.add(named(new Mesh(shell(body, 0, Math.PI, 14, 0.001), scalesMaterial()), 'ScalesTop'));
   fish.add(named(new Mesh(shell(body, Math.PI, Math.PI * 2, 14, 0.001), scalesMaterial()), 'ScalesBottom'));
-  // The four fillets as they will lie, flesh up, right of the fish (it lies head left, on the board's left): each a saku and its engawa over the skin.
+  // The four fillets as they will lie, flesh up, once the bone is away: two in the fish's place, two right of it; each a saku and its engawa over the skin.
+  // The first two wait beyond the fish till then.
   const materials: Partial<Record<NetaId, Material>> = { Flounder: mat, Engawa: engawa };
   const darkSkin = (u: number, out: Color) => flounderTop(tmpA.set(u * 0.3, 0, u * 0.05), out);
   const whiteSkin = (_u: number, out: Color) => out.copy(flatWhite);
@@ -778,49 +780,52 @@ export function flounder(): PrepMaterialLook {
       { name: `E${id.slice(1)}`, neta: 'Engawa', W: 0.011, H: 0.0075, side: near ? 1 : -1, skinOut: true },
     ],
   });
-  const F = [spec('F1', 0.5, false, darkSkin, false), spec('F2', 0.5, true, darkSkin, true), spec('F3', 0.27, false, whiteSkin, false), spec('F4', 0.27, true, whiteSkin, true)];
+  const F = [spec('F1', 0.04, false, darkSkin, false), spec('F2', 0.04, true, darkSkin, true), spec('F3', 0.27, false, whiteSkin, false), spec('F4', 0.27, true, whiteSkin, true)];
   for (const f of F) filletParts(root, f, materials);
+  const aside = (f: FilletSpec, dx: number, dz: number): Array<[string, number, number]> => filletNames(f).map((n) => [n, dx, dz]);
   const T = 2 * 0.0155;
   const steps: PrepStep[] = [
     // At the sink (水洗い).
-    { kind: 'scale', part: 'ScalesTop', say: 'Scaler: scrape tail to head', sink: true },
+    { kind: 'scale', part: 'ScalesTop', shave: true, say: 'Shave the scales off: tail to head', back: true },
     // Belly toward you throughout, the head cut too: turned over end over end for the white side's scales, then back.
-    { kind: 'turn', at: new Vector3(0.08, T, 0), lie: 'endOver', say: 'Turn it over: belly toward you', sink: true },
-    { kind: 'scale', part: 'ScalesBottom', say: 'And the white side', sink: true },
-    { kind: 'turn', at: new Vector3(0.03, T, 0), lie: 'up', say: 'Turn it back: head left, belly toward you', sink: true },
-    { kind: 'cut', axis: 'z', at: FLAT_GILL, mid: 0, len: 0.16, shift: [['Head', -0.03, 0]], scrap: ['Head'], show: ['Guts'], say: 'Off with the head', sink: true },
+    { kind: 'turn', at: new Vector3(0.08, T, 0), lie: 'endOver', say: 'Turn it over: belly toward you', back: true },
+    { kind: 'scale', part: 'ScalesBottom', shave: true, say: 'And the white side', back: true },
+    { kind: 'turn', at: new Vector3(0.03, T, 0), lie: 'up', say: 'Turn it back: head left, belly toward you', back: true },
+    { kind: 'cut', axis: 'z', at: FLAT_GILL, mid: 0, len: 0.16, shift: [['Head', -0.03, 0]], scrap: ['Head'], show: ['Guts'], say: 'Off with the head', back: true },
     {
       kind: 'pull', netaAt: new Vector3(0.05, T, 0), riceAt: new Vector3(-0.114, gs.t, 0.03), parts: ['Guts'],
-      shift: [['Guts', -0.02, 0]], scrap: ['Guts'], say: 'Pull the guts out', sink: true,
+      shift: [['Guts', -0.02, 0]], scrap: ['Guts'], say: 'Pull the guts out', back: true,
     },
-    { kind: 'rinse', at: new Vector3(-0.11, gs.t, 0.02), say: 'Wash it under the tap', sink: true },
-    // On the board (五枚おろし) it lies as it was washed: dark side up, head left, belly toward the chef.
-    { kind: 'cut', axis: 'x', at: 0, mid: 0.005, len: 0.24, say: 'Down the middle, to the bone' },
-    { kind: 'cut', axis: 'x', at: -0.066, mid: 0, len: 0.22, say: 'Along the fins' },
-    { kind: 'cut', axis: 'x', at: 0.064, mid: 0.01, len: 0.2, say: 'Along the fins' },
+    { kind: 'rinse', at: new Vector3(-0.11, gs.t, 0.02), say: 'Scrub it with the palm brush, under the tap', back: true },
+    // Back on its board, and no water from here on (五枚おろし), it lies as it was washed: dark side up, head left, belly toward the chef.
+    { kind: 'cut', axis: 'x', at: 0, mid: 0.005, len: 0.24, say: 'Down the middle, to the bone', back: true },
+    { kind: 'cut', axis: 'x', at: -0.066, mid: 0, len: 0.22, say: 'Along the fins', back: true },
+    { kind: 'cut', axis: 'x', at: 0.064, mid: 0.01, len: 0.2, say: 'Along the fins', back: true },
     {
       kind: 'pull', netaAt: new Vector3(0.07, T, 0.035), riceAt: new Vector3(-0.03, T, -0.035), parts: ['TopBack'],
-      hide: ['TopBack'], show: filletNames(F[0]), say: 'Lift the back fillet off',
+      hide: ['TopBack'], show: filletNames(F[0]), shift: aside(F[0], -0.12, -0.125), say: 'Lift the back fillet off', back: true,
     },
     {
       kind: 'pull', netaAt: new Vector3(0.08, 0.016, -0.02), riceAt: new Vector3(-0.03, T, 0.035), parts: ['TopBelly'],
-      hide: ['TopBelly'], show: filletNames(F[1]), say: 'And the belly fillet',
+      hide: ['TopBelly'], show: filletNames(F[1]), shift: aside(F[1], 0.095, -0.2), say: 'And the belly fillet', back: true,
     },
     // Turned over on its length, white side up, the head stays left: the back at +Z, toward the chef.
-    { kind: 'turn', at: new Vector3(0.08, 0.016, 0), lie: 'over', say: 'Turn it over: head left' },
-    { kind: 'cut', axis: 'x', at: 0, mid: 0.005, len: 0.24, say: 'Down the middle, to the bone' },
-    { kind: 'cut', axis: 'x', at: -0.064, mid: 0.01, len: 0.2, say: 'Along the fins' },
-    { kind: 'cut', axis: 'x', at: 0.066, mid: 0, len: 0.22, say: 'Along the fins' },
+    { kind: 'turn', at: new Vector3(0.08, 0.016, 0), lie: 'over', say: 'Turn it over: head left', back: true },
+    { kind: 'cut', axis: 'x', at: 0, mid: 0.005, len: 0.24, say: 'Down the middle, to the bone', back: true },
+    { kind: 'cut', axis: 'x', at: -0.064, mid: 0.01, len: 0.2, say: 'Along the fins', back: true },
+    { kind: 'cut', axis: 'x', at: 0.066, mid: 0, len: 0.22, say: 'Along the fins', back: true },
     {
       kind: 'pull', netaAt: new Vector3(0.08, 0.016, -0.02), riceAt: new Vector3(-0.03, T, 0.035), parts: ['BotBack'],
-      hide: ['BotBack'], show: filletNames(F[2]), say: 'Lift the back fillet off',
+      hide: ['BotBack'], show: filletNames(F[2]), say: 'Lift the back fillet off', back: true,
     },
     {
       kind: 'pull', netaAt: new Vector3(0.1, 0.012, 0), riceAt: new Vector3(-0.03, T, -0.035), parts: ['BotBelly'],
-      hide: ['BotBelly'], show: filletNames(F[3]), scrap: ['Bone'], say: 'And the belly fillet: off the bone',
+      hide: ['BotBelly'], show: filletNames(F[3]), scrap: ['Bone'], shift: [...aside(F[0], 0.12, 0.125), ...aside(F[1], -0.095, 0.2)],
+      say: 'And the belly fillet: off the bone', back: true,
     },
-    bonesStep(F[1]),
-    bonesStep(F[3]),
+    bonesStep(F[1], true),
+    bonesStep(F[3], true),
+    // To the manaita at the bar.
     ...F.map(skinStep),
     ...F.map((f) => splitStep(f, 'Cut the engawa off')),
     DRY_STEP,
@@ -833,6 +838,7 @@ export function flounder(): PrepMaterialLook {
     alongX: true,
     boardAt: [-0.14, 0.065],
     pileAt: [0.3, 0.15],
+    workAt: [-0.085, 0.05],
     turnable: { group: fish, thickness: T },
     steps,
     products: F.flatMap((f) => [
@@ -908,15 +914,15 @@ export function hamachiHalf(): PrepMaterialLook {
   };
 }
 
-// ---------------------------------------------------------------- the sink's things (stage 4)
+// ---------------------------------------------------------------- the back row's things (stage 4)
 
 const cypress = new MeshStandardMaterial({ color: '#E2D2AE', roughness: 0.75 });
 const styrofoam = new MeshStandardMaterial({ color: '#F3F3F0', roughness: 0.92 });
 const ice = new MeshStandardMaterial({ color: '#E3EEF3', roughness: 0.3, metalness: 0.05 });
 const steel = new MeshStandardMaterial({ color: '#C9CDD2', roughness: 0.3, metalness: 0.8 });
 const darkWood = new MeshStandardMaterial({ color: '#6B4A2E', roughness: 0.6 });
-const lightWood = new MeshStandardMaterial({ color: '#C8A36E', roughness: 0.6 });
 const horn = new MeshStandardMaterial({ color: '#1E1B19', roughness: 0.4 });
+const bristle = new MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.95, vertexColors: true });
 const water = new MeshStandardMaterial({ color: '#BFE3F2', roughness: 0.05, transparent: true, opacity: 0.5, depthWrite: false });
 
 export function box(w: number, h: number, d: number, material: Material, name: string, x = 0, y = h / 2, z = 0): Mesh {
@@ -925,10 +931,46 @@ export function box(w: number, h: number, d: number, material: Material, name: s
   return m;
 }
 
-/** The wash board (水洗い用のまな板), laid across the basin's front: origin at its bottom middle. */
-export function createWashBoard(width: number, depth: number, thickness: number): Group {
-  const root = named(new Group(), 'WashBoard');
+/** The fish's board (下ろし用のまな板) on the work table: origin at its bottom middle. */
+export function createWorkBoard(width: number, depth: number, thickness: number): Group {
+  const root = named(new Group(), 'WorkBoard');
   root.add(box(width, thickness, depth, cypress, 'Board'));
+  return root;
+}
+
+/** The palm brush (亀の子たわし): a brown oval bun of bristles, round its waist a wire. Origin at its bottom middle, its length along X. */
+export function createPalmBrush(): Group {
+  const root = named(new Group(), 'PalmBrush');
+  const body = new SphereGeometry(1, seg2(18), seg2(10)).scale(0.05, 0.02, 0.032);
+  const bun = paint(body, (p, _n, out) => out.set('#7A4A24').multiplyScalar(0.8 + 0.35 * Math.abs(Math.sin(p.x * 900) * Math.sin(p.z * 700 + p.y * 500))));
+  bun.translate(0, 0.02, 0);
+  root.add(named(new Mesh(bun, bristle), 'Bristles'));
+  const wire = new Mesh(new TorusGeometry(1, 0.05, seg2(6), seg2(20)).scale(0.0205, 0.0325, 0.03).rotateY(Math.PI / 2), steel);
+  wire.rotation.x = Math.PI / 2;
+  wire.position.y = 0.02;
+  root.add(named(wire, 'Wire'));
+  return root;
+}
+
+/** The tray (バット) the fillets are carried to the bar on: origin at its bottom middle. */
+export function createCarryTray(width: number, depth: number): Group {
+  const root = named(new Group(), 'CarryTray');
+  const h = 0.016;
+  const t = 0.002;
+  root.add(
+    box(width, t, depth, steel, 'Floor'),
+    box(width, h, t, steel, 'Near', 0, 0, -depth / 2),
+    box(width, h, t, steel, 'Far', 0, 0, depth / 2),
+    box(t, h, depth, steel, 'Left', -width / 2, 0),
+    box(t, h, depth, steel, 'Right', width / 2, 0),
+  );
+  return root;
+}
+
+/** The deba's wooden rest: origin at its bottom middle. */
+export function createDebaRest(width: number, depth: number, height: number): Group {
+  const root = named(new Group(), 'DebaRest');
+  root.add(box(width, height, depth, darkWood, 'Rest'));
   return root;
 }
 
@@ -949,24 +991,6 @@ export function createFishBox(width: number, depth: number, height: number, iceT
   const iceBed = named(new Mesh(bed, ice), 'Ice');
   iceBed.position.set(-(width - 2 * wall) / 2, wall, 0);
   root.add(iceBed);
-  return root;
-}
-
-/** The scaler (鱗取り): origin at its grip, the toothed head along -Z, the handle behind (+Z). */
-export function createScaler(): Group {
-  const root = named(new Group(), 'Scaler');
-  const handle = named(new Mesh(new CylinderGeometry(0.009, 0.01, 0.1, seg(10), 1), lightWood), 'Handle');
-  handle.rotation.x = Math.PI / 2;
-  handle.position.set(0, 0.01, 0.055);
-  const head = named(new Mesh(roundedBlock(0.06, 0.012, 0.034, 0.003), steel), 'Head');
-  head.rotation.y = Math.PI / 2;
-  head.position.set(0, 0.004, 0.0);
-  root.add(handle, head);
-  for (let i = 0; i < 6; i++) {
-    const tooth = new Mesh(roundedBlock(0.003, 0.006, 0.032, 0.0008), steel);
-    tooth.position.set(-0.0015, 0.0, -0.008 - i * 0.009);
-    root.add(tooth);
-  }
   return root;
 }
 

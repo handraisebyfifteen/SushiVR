@@ -53,6 +53,8 @@ export const PREP_WORLDS = 2;
 
 interface PrepStage {
   words: string;
+  /** What is to be done, said as the stage starts. */
+  goal: string;
   /** What the fish shop has brought (each in its largest amount). */
   materials: readonly PrepId[];
   /** The rice is cooked and made into shari in this stage. */
@@ -62,14 +64,14 @@ interface PrepStage {
 /** The owner's order (2026-11-15): the white fish first, the cured fish third; the shari on its own; the last is all of it. */
 const WHITE: readonly PrepId[] = ['StripedJack', 'Yellowtail', 'Flounder'];
 const PREP_STAGES: Readonly<Record<string, PrepStage>> = {
-  '1-1': { words: 'white fish', materials: WHITE, rice: false },
-  '1-2': { words: 'tuna', materials: ['TunaBelly'], rice: false },
-  '1-3': { words: 'kohada and saba, cured', materials: ['Kohada', 'Saba'], rice: false },
-  '1-4': { words: 'tamago', materials: ['Tamago'], rice: false },
-  '2-1': { words: 'aji and squid', materials: ['Aji', 'Squid'], rice: false },
-  '2-2': { words: 'octopus', materials: ['Octopus'], rice: false },
-  '2-3': { words: 'shari', materials: [], rice: true },
-  '2-4': { words: 'the whole prep', materials: [...WHITE, 'TunaBelly', 'Kohada', 'Saba', 'Tamago', 'Aji', 'Squid', 'Octopus'], rice: true },
+  '1-1': { words: 'white fish', goal: 'Clean three fish, cut them into fillets, put them in the case', materials: WHITE, rice: false },
+  '1-2': { words: 'tuna', goal: 'Cut the tuna into blocks, put them in the case', materials: ['TunaBelly'], rice: false },
+  '1-3': { words: 'kohada and saba, cured', goal: 'Clean the fish, then salt and vinegar them', materials: ['Kohada', 'Saba'], rice: false },
+  '1-4': { words: 'tamago', goal: 'Make the egg omelette', materials: ['Tamago'], rice: false },
+  '2-1': { words: 'aji and squid', goal: 'Fillet and salt the aji, open the squid', materials: ['Aji', 'Squid'], rice: false },
+  '2-2': { words: 'octopus', goal: 'Boil the octopus', materials: ['Octopus'], rice: false },
+  '2-3': { words: 'shari', goal: 'Cook the rice and season it', materials: [], rice: true },
+  '2-4': { words: 'the whole prep', goal: 'Everything: the fish, the omelette, the octopus, the rice', materials: [...WHITE, 'TunaBelly', 'Kohada', 'Saba', 'Tamago', 'Aji', 'Squid', 'Octopus'], rice: true },
 };
 
 export type Game = 'stages' | 'prep' | 'shop';
@@ -156,6 +158,11 @@ export function stageMenu(): readonly MenuId[] {
 export function stageWords(): string {
   if (stage.prep) return PREP_STAGES[stage.id].words;
   return `${stage.world} customer${stage.world > 1 ? 's' : ''}, ${MENU_WORDS[stage.step - 1]}`;
+}
+
+/** What a prep stage asks for ('' otherwise). */
+export function stageGoal(): string {
+  return stage.prep ? PREP_STAGES[stage.id].goal : '';
 }
 
 /** A prep stage's delivery (empty otherwise). */

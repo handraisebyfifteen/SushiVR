@@ -5,6 +5,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
+  Quaternion,
   SRGBColorSpace,
   Vector3,
 } from '@iwsdk/core';
@@ -89,9 +90,12 @@ const ROW_H = 0.03;
 const MAX_ROWS = 10;
 const H = HEADER + MAX_ROWS * ROW_H;
 const PX_PER_M = 2600;
-/** Where the card stands: over the board's middle, its top this high, leaning back. */
-const CARD_UP = 0.4;
-const CARD_BACK = -0.02;
+/** Where the card opens: before the chef's eyes, this far from the stool and at most this far round to a side, its top this far under them (but no lower and no higher over the board than these), leaning back. */
+const CARD_UNDER_EYES = 0.08;
+const CARD_UP_MIN = 0.4;
+const CARD_UP_MAX = 0.65;
+const CARD_OUT = 0.36;
+const CARD_ROUND_DEG = 75;
 const CARD_LEAN = -0.25;
 /** A pinch counts this close to the card's face (m), and not again for this long. */
 const PINCH_DEPTH = 0.06;
@@ -133,6 +137,7 @@ export class PhoneBookSystem extends createSystem({}) {
   private lastPinch = -10;
   private time = 0;
   private readonly local = new Vector3();
+  private readonly q = new Quaternion();
 
   init(): void {
     this.canvas = document.createElement('canvas');
@@ -169,11 +174,15 @@ export class PhoneBookSystem extends createSystem({}) {
       phoneApi.hangUp();
       return;
     }
-    if (open && !this.wasOpen) this.page = 'lines';
+    if (open && !this.wasOpen) {
+      this.page = 'lines';
+      this.place();
+      // The pinch that opened it is not a line's, wherever the hand is.
+      this.lastPinch = this.time;
+    }
     this.wasOpen = open;
     this.card.visible = open;
     if (!open) return;
-    this.place();
     this.build();
     this.hover = -1;
     for (let side = 0; side < 2; side++) {
@@ -191,12 +200,23 @@ export class PhoneBookSystem extends createSystem({}) {
     this.draw();
   }
 
-  /** Over the board's middle, leaning back toward the chef. */
+  /**
+   * Before the chef's eyes as it opens (mostly turned to the phone), facing
+   * the stool and leaning back. It stays there till the call ends.
+   */
   private place(): void {
     const board = stations.get(StationKind.CuttingBoard);
     if (!board) return;
-    this.card.position.set(board.pos.x, board.pos.y + CARD_UP, board.pos.z + CARD_BACK);
-    this.card.rotation.set(CARD_LEAN, 0, 0);
+    this.player.head.getWorldPosition(this.local);
+    const x = this.local.x;
+    const z = this.local.z;
+    const y = board.pos.y + Math.max(CARD_UP_MIN, Math.min(CARD_UP_MAX, this.local.y - CARD_UNDER_EYES - board.pos.y));
+    this.local.set(0, 0, -1).applyQuaternion(this.player.head.getWorldQuaternion(this.q));
+    const most = (CARD_ROUND_DEG * Math.PI) / 180;
+    // 0: the bar; + to the left.
+    const round = Math.max(-most, Math.min(most, Math.atan2(-this.local.x, -this.local.z)));
+    this.card.position.set(x - Math.sin(round) * CARD_OUT, y, z - Math.cos(round) * CARD_OUT);
+    this.card.rotation.set(CARD_LEAN, round, 0, 'YXZ');
     this.card.updateMatrixWorld(true);
   }
 
@@ -250,6 +270,7 @@ export class PhoneBookSystem extends createSystem({}) {
       rows.push({ id: 'restart', label: 'Start', value: game === 'stages' ? `stage ${savedStageId()}` : game === 'prep' ? `prep stage ${savedStageId()}` : 'the shop', enabled: true });
       rows.push({ id: 'playMode', label: 'Shop: difficulty', value: mode?.label ?? current, enabled: playModeSource.canChange() });
       rows.push({ id: 'hands', label: 'Hands', value: handedness.left ? 'Left-handed' : 'Right-handed', enabled: this.canChangeHands() });
+      rows.push({ id: 'language', label: 'Guide 案内', value: displayValueText('language'), enabled: true });
       rows.push({ id: 'display', label: 'Display', value: '>', enabled: true });
       rows.push({ id: 'back', label: 'Back', value: '', enabled: true });
     } else if (this.page === 'rice') {

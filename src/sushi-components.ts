@@ -103,6 +103,8 @@ export const Held = {
   Paper: 'Paper',
   /** The tsume brush (刷毛), from its pot on the counter. */
   Brush: 'Brush',
+  /** The palm brush (たわし): the fish's one wash, under the tap. */
+  PalmBrush: 'PalmBrush',
   /** The manaita, carried to the sink to be washed and back. */
   Board: 'Board',
   /** The telephone handset. */
@@ -117,8 +119,6 @@ export const Held = {
   Ohitsu: 'Ohitsu',
   /** The grill net, from its hook onto a burner. */
   Net: 'Net',
-  /** The scaler (鱗取り), from the sink's soap strip. */
-  Scaler: 'Scaler',
   /** The deba (出刃包丁), the sink's own knife for heads and bellies. */
   Deba: 'Deba',
   /** The tweezers (骨抜き) for pin bones. */

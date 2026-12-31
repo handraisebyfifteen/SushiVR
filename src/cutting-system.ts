@@ -1,27 +1,39 @@
-import { BoxGeometry, createSystem, type Entity, Mesh, MeshBasicMaterial, type Object3D, Quaternion, Vector3 } from '@iwsdk/core';
+import { BoxGeometry, createSystem, type Entity, Euler, Mesh, MeshBasicMaterial, type Object3D, Quaternion, Vector3 } from '@iwsdk/core';
 import { coach } from './coach.js';
 import { COLOR_DONE, COLOR_WARN, feedback, glowObject } from './feedback.js';
 import { chef, edgeCatches, knifeTurn, orderKind, orderTakes, prep, progress, service, type Side, wearKnife } from './game-state.js';
 import { homePose, type Pose, sideSign, sideX } from './handedness.js';
+import type { HandReader } from './hand-reader.js';
 import { hands, RubTracker } from './hands.js';
+import { KnifeGrip, KnifeHold, type KnifeLine, newKnifeLine, YANAGIBA } from './knife-hold.js';
 import { NETA, type NetaId } from './menu.js';
 import { caseApi } from './neta-case-system.js';
 import { pieceApi } from './piece-system.js';
 import { prawnApi } from './prawn-system.js';
-import { blockLength } from './scene-assets/lib/neta-look.js';
+import { blockLength, CUT_LEAN_DEG, cutBack, cutSlant } from './scene-assets/lib/neta-look.js';
 import { type Kind, overStation, stations } from './station-system.js';
+import { Steady } from './steady.js';
 import { CaseItem, Held, StationKind } from './sushi-components.js';
-import { BOARD_DIRT_PER_CUT, CUT_STROKE, KNIFE_HOOK_DEG, KNIFE_OPEN_DEG, KNIFE_OPEN_SECONDS, KNIFE_OPEN_SHARE, KNIFE_SQUEEZE_CAP_DEG, RUB_WIPE_KNIFE } from './tuning.js';
+import { BOARD_DIRT_PER_CUT, CUT_LINE_HIGH, CUT_LINE_LEAVE, CUT_LINE_LOW, CUT_LINE_NEAR, CUT_REST_SECONDS, KNIFE_AIM, KNIFE_CUT_OPEN_SECONDS, KNIFE_OPEN_SECONDS, KNIFE_SWING_DEG, RUB_WIPE_KNIFE, SLICE_STROKE } from './tuning.js';
 
 /** Where a saku's uncut end rests on the board (left of centre); it runs to the right. */
 const SAKU_BOARD_LEFT = -0.2;
 /** The slice lands this far right of the cut end. */
 const SLICE_GAP = 0.06;
-/** Half the width of a saku across the board, plus some slack for the blade. */
-const SAKU_HALF_DEPTH = 0.025;
 /** One slice is cut this far in from the saku's cut end (where the guide line shows). */
 const SLICE_THICKNESS = 0.012;
 const BLADE_REACH = 0.15;
+/** The hand's place along the cut line, from the saku toward the chef, with the blade over the saku. */
+const LINE_FROM = -0.03;
+const LINE_TO = 0.3;
+/** The edge's height over the board as the cut begins (on top of the saku) and at its end. */
+const EDGE_FROM = 0.03;
+const EDGE_TO = 0.001;
+/** The slice's cut, from the middle of the saku's width to either side (along the slanted line). */
+const SLICE_HALF = 0.04;
+/** The guide line, and while the blade follows it. */
+const GUIDE_COLOR = '#ffffff';
+const GUIDE_ON_COLOR = '#9be8b0';
 /** A pinch this close to the saku lying on the board picks it up again. */
 const PICK_DISTANCE = 0.1;
 /** The knife's handle along its own X, from the bolster to the butt (src/scene-assets/counter.scene-asset.ts createKnife). */
@@ -30,12 +42,15 @@ const HANDLE_TO = -0.19;
 /** A pinch or a hook of the fingers this close to the handle takes the knife; nearer the wet cloth beside it, the cloth. */
 const HANDLE_PICK = 0.08;
 
-/** The knife, for the roll: whether the rice hand holds it and where its blade tip is (world). */
+/** The knife, for the roll and the prep: whether the rice hand holds it and where its blade is (world). */
 export const knifeApi = {
   held: false,
+  /** A point of the blade as the hand's heading alone has it, level: what the roll and the stone are judged by. */
   blade: new Vector3(),
-  /** The cut now wants the blade laid flat (a shave: skin, backbone); otherwise it stands on its edge. */
-  flat: false,
+  /** The knife as it lies in the fist and is seen. */
+  hold: new KnifeHold(YANAGIBA),
+  /** What another system wants its blade laid to this frame (the prep's cut, the roll's); null: the hand has it. */
+  line: null as KnifeLine | null,
   /** How far a point (world) is from the handle of the knife lying in its place (Infinity while it is held). */
   handleDistance: (_point: Vector3): number => Infinity,
 };
@@ -51,8 +66,10 @@ export const knifeApi = {
  *  - The rice hand takes the knife by its handle, with a pinch or a fist, and
  *    holds it as long as either lasts; opening the hand puts it back.
  *  - With the neta hand resting on the saku, draw the blade toward you along
- *    the guide line at the saku's cut end: one slice is cut, the saku is a
- *    slice shorter and goes back to the case.
+ *    the guide line at the saku's cut end, which runs slantwise (straight
+ *    across, a slice would be too small for a topping): one slice is cut, the
+ *    saku is a slice shorter and goes back to the case. Near the line the
+ *    blade lies on it and only slides along it, whatever the hand trembles.
  *  - Wipe the blade on the wet cloth before putting it down.
  */
 export class CuttingSystem extends createSystem({
@@ -60,6 +77,8 @@ export class CuttingSystem extends createSystem({
 }) {
   private homes = new Map<Entity, { position: Vector3; quaternion: Quaternion }>();
   private held: Entity | null = null;
+  /** The hand that carries it. */
+  private heldSide: Side = 0;
   private onBoard: Entity | null = null;
   private knife: Entity | null = null;
   /** Where the knife is put down: beside the board on the knife hand's side (src/handedness.ts). */
@@ -67,7 +86,24 @@ export class CuttingSystem extends createSystem({
   private readonly sakuRest: Pose = { position: new Vector3(), quaternion: new Quaternion(), scale: new Vector3() };
   private knifeHeld = false;
   private guide!: Mesh<BoxGeometry, MeshBasicMaterial>;
-  private cutStartZ: number | null = null;
+  /** The cut line (world): through the middle of the saku's width, toward the chef; to its side, away from the tip's; the tip's heading (degrees). */
+  private readonly lineAt = new Vector3();
+  private readonly lineDir = new Vector3();
+  private readonly linePerp = new Vector3();
+  private lineYaw = 0;
+  /** The blade is on the line. */
+  private onLine = false;
+  /** Along the line: the farthest back the hand went, the stroke counting from there; how much of the cut is done (0..1). */
+  private cutFrom: number | null = null;
+  private cutPart = 0;
+  /** Seconds since the neta hand was last on the saku. */
+  private restAge = Infinity;
+  /** The hand and its heading, its tremble taken out: what the slice is judged by. How the knife is seen is knifeApi.hold's. */
+  private readonly steadyKnife = new Steady();
+  private readonly handQ = new Quaternion();
+  private readonly sliceLine = newKnifeLine();
+  private readonly grip = new KnifeGrip();
+  private readonly euler = new Euler();
   /** The dull edge caught on this slice: the next stroke takes it. */
   private caught = false;
   private wipeRub = new RubTracker();
@@ -75,13 +111,6 @@ export class CuttingSystem extends createSystem({
   /** The saku on the board: its uncut end, its centre and its cut end (world). */
   private readonly sakuPos = new Vector3();
   private readonly sakuMid = new Vector3();
-  /** The knife hand's finger bend (HandReader.hookDeg): the straightest beside the handle, and the most while it holds. */
-  private openHook = Infinity;
-  private heldHook = 0;
-  /** Held with the fingers round the handle (hooked or a fist), not only pinched. */
-  private wrapped = false;
-  /** Seconds the hand has read open while holding it. */
-  private openTime = 0;
   private sakuEndX = 0;
   private readonly tmp = new Vector3();
   private readonly flat = new Quaternion();
@@ -91,7 +120,7 @@ export class CuttingSystem extends createSystem({
       this.knife && !this.knifeHeld ? this.toHandle(this.tmp.copy(point), this.knife.object3D!) : Infinity;
     this.guide = new Mesh(
       new BoxGeometry(0.006, 0.003, 0.08),
-      new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9 }),
+      new MeshBasicMaterial({ color: GUIDE_COLOR, transparent: true, opacity: 0.9 }),
     );
     this.guide.name = 'CutGuide';
     this.guide.visible = false;
@@ -124,6 +153,8 @@ export class CuttingSystem extends createSystem({
     progress.sakuWrong = this.onBoard !== null && !orderTakes(caseApi.neta(this.onBoard));
     if (this.onBoard) {
       progress.sakuAt.copy(this.sakuMid);
+      progress.cutAt.copy(this.lineAt);
+      progress.cutYaw = this.lineYaw;
       if (homePose(this.onBoard.object3D!, this.sakuRest)) progress.sakuHome.copy(this.sakuRest.position);
       else {
         const home = this.homes.get(this.onBoard);
@@ -144,53 +175,73 @@ export class CuttingSystem extends createSystem({
     const length = blockLength(caseApi.neta(saku)) * (body ? body.scale.x : 1) * sideSign();
     this.sakuEndX = this.sakuPos.x + length;
     this.sakuMid.set(this.sakuPos.x + length / 2, this.sakuPos.y, this.sakuPos.z);
+    // Where the next slice comes off, and which way the knife goes through.
+    const s = sideSign();
+    const neta = caseApi.neta(saku);
+    const x = this.sakuEndX - s * (cutBack(neta, Math.abs(length)) + SLICE_THICKNESS);
+    this.lineAt.set(s * Math.max(s * this.sakuMid.x, s * x), this.sakuPos.y, this.sakuPos.z);
+    this.lineYaw = cutSlant(neta) * s;
+    const yaw = (this.lineYaw * Math.PI) / 180;
+    this.lineDir.set(Math.sin(yaw), 0, Math.cos(yaw));
+    this.linePerp.set(Math.cos(yaw), 0, -Math.sin(yaw));
   }
 
-  /** Taking from the case with the neta hand, carrying a saku, setting it on the board or back. */
+  /** Taking from the case with either hand, carrying a saku, setting it on the board or back. */
   private updateTake(): void {
-    const side = chef.netaSide;
-    const hand = hands.all[side];
-    const state = chef.hands[side];
     // The morning prep fills the case (src/prep-cut-system.ts); nothing is taken from it yet.
     if (prep.active) return;
-    // The rice hand reaching for the neta hand's items: say so.
-    const rice = hands.all[chef.riceSide];
-    if (rice.tracked && rice.pinchStart) {
-      const item = caseApi.chosen(chef.riceSide);
-      if (item && caseApi.check(chef.riceSide, item) === 'wrongHand') this.wrongHand(item);
-    }
+    if (this.held) return this.carry();
+    // Whichever hand closes on it; if both do at once, the neta hand.
+    this.takeWith(chef.netaSide);
+    if (!this.held) this.takeWith(chef.riceSide);
+  }
 
-    if (!this.held) {
-      if (!hand.tracked || !hand.pinchStart || state.holding !== Held.None) return;
-      // The saku on the board, picked up again.
-      if (this.onBoard && hand.grasp.distanceTo(this.sakuMid) < PICK_DISTANCE && pieceApi.sliceWanted()) {
-        this.held = this.onBoard;
-        this.onBoard = null;
-        state.holding = Held.Saku;
-        glowObject(this.held.object3D!, null);
-        return;
-      }
-      const item = caseApi.chosen(side);
-      if (!item) return;
-      const check = caseApi.check(side, item);
-      if (check === 'wrongHand') return this.wrongHand(item);
-      if (check === 'shut') return;
-      if (state.needsWash) {
-        feedback.flash(StationKind.NetaCase, COLOR_WARN);
-        coach.mistake('washFirst', StationKind.NetaCase);
-        console.log('[Cutting] wash your hand before touching the fish');
-        return;
-      }
-      const neta = caseApi.neta(item);
-      const def = NETA[neta];
-      if (def.prep === 'piece') return this.takePiece(item, neta, side);
-      if (def.prep === 'age') return this.takeAge(item);
-      if (def.prep !== 'saku') return;
-      this.held = item;
-      state.holding = Held.Saku;
-      glowObject(item.object3D!, null);
+  private takeWith(side: Side): void {
+    const hand = hands.all[side];
+    const state = chef.hands[side];
+    if (!hand.tracked || !hand.pinchStart || state.holding !== Held.None) return;
+    const isRice = side === chef.riceSide;
+    // With a piece under way the rice hand is at the rice, the wasabi or the nori: it takes no fish then.
+    if (isRice && !pieceApi.sliceWanted()) return;
+    // The saku on the board, picked up again. The right one waits for the knife: the rice hand closing there means that,
+    // and with the knife out the other hand holds it down, however it closes (on the Quest it was lifted so, and the strokes cut nothing).
+    if (
+      this.onBoard && hand.grasp.distanceTo(this.sakuMid) < PICK_DISTANCE && pieceApi.sliceWanted() &&
+      !((isRice || this.knifeHeld) && orderTakes(caseApi.neta(this.onBoard)))
+    ) {
+      this.pickUp(this.onBoard, side);
+      this.onBoard = null;
       return;
     }
+    const item = caseApi.chosen(side);
+    if (!item || caseApi.check(item) === 'shut') return;
+    const neta = caseApi.neta(item);
+    const { prep: how } = NETA[neta];
+    // The uni, the roe and the fillings are taken by their own pieces (src/assembly/gunkan.ts, maki.ts).
+    if (how !== 'saku' && how !== 'piece' && how !== 'age') return;
+    if (state.needsWash) {
+      feedback.flash(StationKind.NetaCase, COLOR_WARN);
+      coach.mistake('washFirst', StationKind.NetaCase);
+      console.log('[Cutting] wash your hand before touching the fish');
+      return;
+    }
+    if (how === 'piece') this.takePiece(item, neta, side);
+    else if (how === 'age') this.takeAge(item, side);
+    else this.pickUp(item, side);
+  }
+
+  private pickUp(saku: Entity, side: Side): void {
+    this.held = saku;
+    this.heldSide = side;
+    chef.hands[side].holding = Held.Saku;
+    glowObject(saku.object3D!, null);
+  }
+
+  /** The saku goes with the hand that took it, until it lets go: into the case or onto the board. */
+  private carry(): void {
+    if (!this.held) return;
+    const hand = hands.all[this.heldSide];
+    const state = chef.hands[this.heldSide];
     const object = this.held.object3D!;
     if (hand.tracked) object.position.copy(hand.grasp);
     if (!hand.pinchEnd && hand.tracked) return;
@@ -223,7 +274,7 @@ export class CuttingSystem extends createSystem({
     this.held = null;
   }
 
-  /** A ready-cut piece straight onto the neta hand's fingers, if it is what was ordered. */
+  /** A ready-cut piece straight onto that hand's fingers, if it is what was ordered. */
   private takePiece(item: Entity, neta: NetaId, side: Side): void {
     if (pieceApi.hasNeta() || prawnApi.busy()) return;
     if (!orderTakes(neta)) {
@@ -236,14 +287,14 @@ export class CuttingSystem extends createSystem({
     if (!caseApi.consume(item, NETA[neta].perPiece)) return;
     // The kuruma-ebi is live: worked at the board first (boiled or raw), then onto the fingers.
     if (neta === 'Prawn') prawnApi.take(side);
-    else pieceApi.take(neta);
+    else pieceApi.take(neta, side);
     coach.done('takeSaku');
     feedback.flash(StationKind.NetaCase, COLOR_DONE);
     console.log(`[Cutting] took a piece of ${neta} (${item.getValue(CaseItem, 'remaining')} left)`);
   }
 
-  /** An inari pouch onto the neta hand, if an inari was ordered. */
-  private takeAge(item: Entity): void {
+  /** An inari pouch onto that hand, if an inari was ordered. */
+  private takeAge(item: Entity, side: Side): void {
     if (pieceApi.hasNeta()) return;
     if (service.order && orderKind() !== 'inari') {
       glowObject(item.object3D!, COLOR_WARN);
@@ -252,15 +303,9 @@ export class CuttingSystem extends createSystem({
       console.log('[Cutting] no inari was ordered');
       return;
     }
-    if (caseApi.stock(item) < 1 || !pieceApi.takeAge()) return;
+    if (caseApi.stock(item) < 1 || !pieceApi.takeAge(side)) return;
     caseApi.consume(item, 1);
     feedback.flash(StationKind.NetaCase, COLOR_DONE);
-  }
-
-  private wrongHand(item: Entity | null): void {
-    if (item?.object3D) feedback.flash(StationKind.NetaCase, COLOR_WARN);
-    coach.mistake('wrongHand', StationKind.NetaCase);
-    console.log('[Cutting] the other hand takes that');
   }
 
   private returnHome(saku: Entity): void {
@@ -299,28 +344,29 @@ export class CuttingSystem extends createSystem({
       const beside =
         knifeTurn() && hand.tracked && state.holding === Held.None &&
         (this.nearHandle(this.tmp.copy(hand.palm), knifeObject) || this.nearHandle(this.tmp.copy(hand.grasp), knifeObject));
-      this.openHook = beside ? Math.min(this.openHook, hand.hookDeg) : Infinity;
-      const hooked = beside && hand.hookDeg - this.openHook >= KNIFE_HOOK_DEG;
+      const hooked = this.grip.hooks(hand, beside);
+      // Wiped and put down with the piece under way, its work is over: fingers closing by it mean something else.
+      if (!prep.active && !chef.knifeDirty && progress.kind !== null && progress.kind !== 'maki') return;
       if (hand.tracked && state.holding === Held.None && (gripped || pinched || hooked)) {
         this.knifeHeld = true;
-        this.wrapped = gripped || hooked;
-        this.heldHook = hand.hookDeg;
-        if (this.openHook === Infinity) this.openHook = KNIFE_OPEN_DEG;
-        this.openTime = 0;
+        this.grip.take(hand, gripped || hooked);
         state.holding = Held.Knife;
-        this.cutStartZ = null;
+        this.leaveLine();
+        this.steadyKnife.reset();
+        knifeApi.hold.reset();
         coach.done('holdKnife');
         console.log(`[Cutting] knife in hand (${gripped ? 'fist' : pinched ? 'pinch' : 'hook'})`);
       }
       return;
     }
 
-    // Held: the handle sits in the palm, the blade runs along the fingers, on its edge (laid flat for a shave).
+    // Held: seen, the handle runs through the fist and turns with the wrist (src/knife-hold.ts); the slice is judged by the hand's heading alone.
+    knifeApi.hold.read(hand, side, delta);
     if (hand.tracked) {
-      knifeObject.position.copy(hand.palm);
-      knifeObject.rotation.set(knifeApi.flat ? 0 : Math.PI / 2, (hand.yawDeg * Math.PI) / 180 + Math.PI / 2, 0, 'YXZ');
+      this.handQ.setFromEuler(this.euler.set(Math.PI / 2, (this.knifeYaw(hand) * Math.PI) / 180 + Math.PI / 2, 0, 'YXZ'));
+      this.steadyKnife.update(hand.palm, this.handQ, delta);
     }
-    this.blade.copy(hand.palm).addScaledVector(hand.fingerDir, BLADE_REACH);
+    this.blade.set(BLADE_REACH, 0, 0).applyQuaternion(this.steadyKnife.quaternion).add(this.steadyKnife.position);
     knifeApi.blade.copy(this.blade);
 
     // Wipe on the wet cloth: any part of the blade passing over it counts.
@@ -333,52 +379,10 @@ export class CuttingSystem extends createSystem({
       console.log('[Cutting] knife wiped');
     }
 
-    // Cutting: neta hand on the saku, blade drawn toward the chef across its cut end.
-    const saku = this.onBoard;
-    if (saku && pieceApi.sliceWanted()) {
-      const s = sideSign();
-      const guideX = s * Math.max(s * this.sakuMid.x, s * (this.sakuEndX - s * SLICE_THICKNESS));
-      this.guide.visible = true;
-      this.guide.position.set(guideX, this.sakuPos.y + 0.04, this.sakuPos.z);
-      const other = hands.all[chef.netaSide];
-      const holdingDown =
-        other.tracked &&
-        Math.hypot(other.palm.x - this.sakuMid.x, other.palm.z - this.sakuMid.z) < 0.13 &&
-        other.palm.y < this.sakuPos.y + 0.15;
-      const overSaku =
-        (this.blade.x - this.sakuPos.x) * s > -0.01 && (this.blade.x - this.sakuEndX) * s < 0.03 &&
-        Math.abs(this.blade.z - this.sakuPos.z) < SAKU_HALF_DEPTH + CUT_STROKE + 0.04 &&
-        this.blade.y < this.sakuPos.y + 0.1;
-      if (holdingDown && overSaku) {
-        // The stroke counts from the farthest the blade went back (after a catch it is drawn again from there).
-        this.cutStartZ = this.cutStartZ === null ? this.blade.z : Math.min(this.cutStartZ, this.blade.z);
-        if (this.blade.z - this.cutStartZ >= CUT_STROKE) {
-          if (!this.caught && edgeCatches()) {
-            // The dull edge caught in the flesh: the slice stays on; draw the blade again.
-            this.caught = true;
-            this.cutStartZ = null;
-            feedback.flash(StationKind.CuttingBoard, COLOR_WARN);
-            coach.mistake('dullEdge', StationKind.Knife);
-            console.log(`[Cutting] the dull edge caught in the flesh (edge ${chef.knifeSharp.toFixed(2)}): draw it again`);
-          } else {
-            this.cut(saku);
-          }
-        }
-      } else {
-        this.cutStartZ = null;
-      }
-    } else {
-      this.guide.visible = false;
-    }
+    this.updateCut(hand, delta);
+    this.poseKnife(knifeObject, delta);
 
-    // Fingers round the handle hold it till they open, though they never closed into a fist.
-    // Taken with a pinch, it passes to them as the grip closes.
-    if (hand.fist || hand.hookDeg - this.openHook >= KNIFE_HOOK_DEG) this.wrapped = true;
-    this.heldHook = Math.max(this.heldHook, hand.hookDeg);
-    const round = this.wrapped && hand.hookDeg > this.openHook + Math.min(this.heldHook - this.openHook, KNIFE_SQUEEZE_CAP_DEG) * KNIFE_OPEN_SHARE;
-    this.openTime = hand.fist || hand.pinch || round ? 0 : this.openTime + delta;
-    if (this.openTime >= KNIFE_OPEN_SECONDS || !hand.tracked) {
-      this.openHook = Infinity;
+    if (!this.grip.holds(hand, this.onLine || knifeApi.hold.settled > 0 ? KNIFE_CUT_OPEN_SECONDS : KNIFE_OPEN_SECONDS, delta)) {
       // Put down: back to its place beside the board.
       if (homePose(knifeObject, this.knifeRest)) {
         knifeObject.position.copy(this.knifeRest.position);
@@ -388,6 +392,7 @@ export class CuttingSystem extends createSystem({
       this.knifeHeld = false;
       state.holding = Held.None;
       this.guide.visible = false;
+      this.leaveLine();
       if (chef.knifeDirty) {
         chef.knifeUnwiped = true;
         feedback.flash(StationKind.Knife, COLOR_WARN);
@@ -397,6 +402,114 @@ export class CuttingSystem extends createSystem({
         coach.done('putKnife');
       }
     }
+  }
+
+  /**
+   * The saku on the board and the knife in hand: near its cut line the blade
+   * settles onto it. Drawn along it toward the chef by SLICE_STROKE, with the
+   * neta hand resting on the saku, it takes the slice off.
+   */
+  private updateCut(hand: HandReader, delta: number): void {
+    const saku = this.onBoard;
+    if (!saku || !pieceApi.sliceWanted()) {
+      this.guide.visible = false;
+      this.restAge = Infinity;
+      this.leaveLine();
+      return;
+    }
+    this.guide.visible = true;
+    this.guide.position.set(this.lineAt.x, this.lineAt.y + 0.04, this.lineAt.z);
+    this.guide.rotation.y = (this.lineYaw * Math.PI) / 180;
+
+    const other = hands.all[chef.netaSide];
+    const resting =
+      other.tracked &&
+      Math.hypot(other.palm.x - this.sakuMid.x, other.palm.z - this.sakuMid.z) < 0.15 &&
+      other.palm.y < this.sakuPos.y + 0.16;
+    this.restAge = resting ? 0 : this.restAge + delta;
+    if (!hand.tracked) return;
+
+    // Where the hand is along the line, how far it is drawn toward the chef, and how far the blade's middle is off the line.
+    const palm = this.steadyKnife.position;
+    const along = (palm.x - this.lineAt.x) * this.lineDir.x + (palm.z - this.lineAt.z) * this.lineDir.z;
+    const drawn = palm.z - this.lineAt.z;
+    // By the hand's heading, or by the blade as it is seen in the fist: the nearer.
+    const off = Math.min(this.offLine((palm.x + this.blade.x) / 2, (palm.z + this.blade.z) / 2), this.offLine(knifeApi.hold.mid.x, knifeApi.hold.mid.z));
+    const height = Math.min(palm.y, this.blade.y) - this.sakuPos.y;
+    const was = this.onLine;
+    const near =
+      along > LINE_FROM && along < LINE_TO &&
+      off < (was ? CUT_LINE_LEAVE : CUT_LINE_NEAR) &&
+      height < (was ? CUT_LINE_HIGH : CUT_LINE_LOW);
+    if (!near) return this.leaveLine();
+    this.onLine = true;
+    if (!was) this.guide.material.color.set(GUIDE_ON_COLOR);
+
+    // The stroke is the draw toward the chest, along the line or straight, from the farthest off the hand went (after a catch it is drawn again from there).
+    this.cutFrom = this.cutFrom === null ? drawn : Math.min(this.cutFrom, drawn);
+    if (this.restAge > CUT_REST_SECONDS) {
+      // Without the neta hand on it the saku only slides: the master shows how.
+      if (drawn - this.cutFrom >= SLICE_STROKE) {
+        this.cutFrom = drawn;
+        coach.nudge();
+        console.log('[Cutting] rest the other hand on the saku');
+      }
+      this.cutPart = 0;
+      return;
+    }
+    this.cutPart = Math.min(1, (drawn - this.cutFrom) / SLICE_STROKE);
+    if (this.cutPart < 1) return;
+    if (!this.caught && edgeCatches()) {
+      // The dull edge caught in the flesh: the slice stays on; draw the blade again.
+      this.caught = true;
+      this.cutFrom = null;
+      this.cutPart = 0;
+      feedback.flash(StationKind.CuttingBoard, COLOR_WARN);
+      coach.mistake('dullEdge', StationKind.Knife);
+      console.log(`[Cutting] the dull edge caught in the flesh (edge ${chef.knifeSharp.toFixed(2)}): draw it again`);
+    } else {
+      this.cut(saku);
+    }
+  }
+
+  /** Which way the knife points (degrees): as the fingers do, and with something to cut on the board mostly the way of the cut. */
+  private knifeYaw(hand: HandReader): number {
+    let aim: number;
+    if (this.onBoard && pieceApi.sliceWanted()) aim = this.lineYaw;
+    else if (progress.rollOnBoard && progress.cutsDone < progress.cutsNeeded) aim = 0;
+    else return hand.yawDeg;
+    const off = ((((hand.yawDeg - aim + 180) % 360) + 360) % 360) - 180;
+    // Pointed well away from it (still at the knife box, or turned round), the hand has it.
+    const share = KNIFE_AIM * Math.max(0, Math.min(1, (150 - Math.abs(off)) / 60));
+    return aim + off * (1 - share);
+  }
+
+  private leaveLine(): void {
+    if (this.onLine) this.guide.material.color.set(GUIDE_COLOR);
+    this.onLine = false;
+    this.cutFrom = null;
+  }
+
+  private offLine(x: number, z: number): number {
+    return Math.abs((x - this.lineAt.x) * this.linePerp.x + (z - this.lineAt.z) * this.linePerp.z);
+  }
+
+  /** The knife in the fist; near a cut its blade is laid to the line, from wherever the hand is. */
+  private poseKnife(knifeObject: Object3D, delta: number): void {
+    let line = knifeApi.line;
+    knifeApi.line = null;
+    if (this.onLine) {
+      line = this.sliceLine;
+      // From the chef's end of the slice to its far one, down through the fish as the stroke goes on.
+      line.from.copy(this.lineAt).addScaledVector(this.lineDir, SLICE_HALF);
+      line.to.copy(this.lineAt).addScaledVector(this.lineDir, -SLICE_HALF);
+      line.floor = this.lineAt.y + EDGE_TO;
+      line.from.y = line.to.y = this.lineAt.y + EDGE_FROM;
+      line.part = this.cutPart;
+      line.lean = ((-CUT_LEAN_DEG * Math.PI) / 180) * sideSign();
+      line.swing = (KNIFE_SWING_DEG * Math.PI) / 180;
+    }
+    knifeApi.hold.pose(knifeObject, line, delta);
   }
 
   /** True when a point (world; changed here) is within HANDLE_PICK of the knife's handle. */
@@ -411,39 +524,43 @@ export class CuttingSystem extends createSystem({
     return Math.hypot(point.x - x, point.y, point.z);
   }
 
-  /** True when the blade segment (palm to tip) passes within `radius` of the station, at blade height. */
+  /** True when the blade, as it is seen or as the hand's heading has it, passes within `radius` of the station, at blade height. */
   private bladeOver(kind: Kind, radius: number): boolean {
+    const { heel, tip } = knifeApi.hold;
+    // Not while it lies along a cut: its far end may pass over the cloth there.
+    return this.segmentOver(kind, radius, hands.all[chef.riceSide].palm, this.blade) || (knifeApi.hold.settled === 0 && this.segmentOver(kind, radius, heel, tip));
+  }
+
+  private segmentOver(kind: Kind, radius: number, a: Vector3, b: Vector3): boolean {
     const info = stations.get(kind);
     if (!info) return false;
-    const hand = hands.all[chef.riceSide];
-    const ax = hand.palm.x, az = hand.palm.z;
-    const bx = this.blade.x, bz = this.blade.z;
+    const ax = a.x, az = a.z;
+    const bx = b.x, bz = b.z;
     const dx = bx - ax, dz = bz - az;
     const len2 = dx * dx + dz * dz;
     let t = len2 > 0 ? ((info.pos.x - ax) * dx + (info.pos.z - az) * dz) / len2 : 0;
     t = Math.max(0, Math.min(1, t));
     const cx = ax + dx * t - info.pos.x;
     const cz = az + dz * t - info.pos.z;
-    const y = hand.palm.y;
+    const y = a.y + (b.y - a.y) * t;
     return cx * cx + cz * cz < radius * radius && y > info.pos.y - 0.05 && y < info.pos.y + 0.2;
   }
 
   private cut(saku: Entity): void {
     const neta = caseApi.neta(saku);
-    // Cutting at the knife hand's end (the guide) leaves the skin edge on the customer's right.
-    const skinRight = (hands.all[chef.riceSide].palm.x - this.sakuMid.x) * sideSign() > 0;
     this.tmp.set(this.sakuEndX + sideSign() * SLICE_GAP, this.sakuPos.y, this.sakuPos.z);
-    pieceApi.cut(neta, skinRight, this.tmp);
+    // The line is at the knife hand's end: that leaves the skin edge on the customer's right.
+    pieceApi.cut(neta, true, this.tmp);
     caseApi.consume(saku, 1);
     this.returnHome(saku);
     chef.knifeDirty = true;
     wearKnife();
     chef.boardDirt = Math.min(1, chef.boardDirt + BOARD_DIRT_PER_CUT);
-    this.cutStartZ = null;
+    this.leaveLine();
     this.caught = false;
     feedback.flash(StationKind.CuttingBoard, COLOR_DONE);
     coach.done('cut');
-    console.log(`[Cutting] cut one slice of ${neta}${skinRight ? '' : ' (skin on the wrong side)'}, ${saku.getValue(CaseItem, 'remaining')} left`);
+    console.log(`[Cutting] cut one slice of ${neta}, ${saku.getValue(CaseItem, 'remaining')} left`);
   }
 
   private updateHints(): void {

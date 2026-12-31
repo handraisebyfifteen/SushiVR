@@ -26,8 +26,10 @@ export type StepKey =
   | 'wipeKnife'
   | 'putKnife'
   | 'takeNeta'
+  | 'passNeta'
   | 'tezu'
   | 'rice'
+  | 'riceBack'
   | 'wasabi'
   | 'join'
   | 'touch1'
@@ -152,6 +154,8 @@ export type StepKey =
   | 'scaleFish'
   | 'turnFish'
   | 'rinseFish'
+  | 'holdBrush'
+  | 'putBrush'
   | 'holdDeba'
   | 'putDeba'
   | 'pullPins'
@@ -161,7 +165,7 @@ export type StepKey =
   | 'serveTea';
 
 /** Mistakes the master corrects with a word, whatever has been learned. */
-export type MistakeKey = 'needSoap' | 'soapInService' | 'washFirst' | 'wrongItem' | 'wrongHand' | 'knifeUnwiped' | 'dullEdge' | 'clothWithNeta' | 'tapShut' | 'tapLeftOn';
+export type MistakeKey = 'needSoap' | 'soapNoHand' | 'soapInService' | 'washFirst' | 'wrongItem' | 'knifeUnwiped' | 'dullEdge' | 'clothWithNeta' | 'tapShut' | 'tapLeftOn';
 
 /** The shop's stock running low (full mode, src/pantry-system.ts): the master says it once as it happens. */
 export type StockWarning = 'shariLow' | 'shariOut' | 'riceLow' | 'noriLow';
