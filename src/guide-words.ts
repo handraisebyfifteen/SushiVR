@@ -1,7 +1,9 @@
 import type { MistakeKey, StepKey } from './coach.js';
 import { display } from './display-settings.js';
-import { chef, day, prep, progress, service, tap } from './game-state.js';
+import type { KnifeWay } from './knife-hold.js';
+import { bladeWay, chef, day, prep, progress, service, tap } from './game-state.js';
 import { handedness } from './handedness.js';
+import { SINK_TOP, WORK_COUNTER_TOP } from './layout.js';
 import { MENU, MENU_BOARD, NETA } from './menu.js';
 import type { PrepId } from './prep.js';
 import { stage, stageMaterials } from './stage.js';
@@ -118,6 +120,16 @@ const SAID: Readonly<Record<string, Words>> = {
   'Lift the back fillet off': ['背の身を外す', 'Lift the back fillet off'],
   'And the belly fillet': ['腹の身を外す', 'Lift the belly fillet off'],
   'And the belly fillet: off the bone': ['腹の身を、骨から外す', 'Lift the belly fillet off the bone'],
+  'Score the blood line: along the backbone': ['血合いに切れ目を入れる', 'Score the blood line'],
+  'In from the back: along the bone, neck to tail': ['三枚おろし：背から包丁を入れる', 'Fillet it: cut in from the back'],
+  'In from the belly: neck to tail': ['三枚おろし：腹から包丁を入れる', 'Fillet it: cut in from the belly'],
+  'Off the bone: neck to tail': ['三枚おろし：身を骨から切り離す', 'Fillet it: cut the flesh off the bone'],
+  'The other side, in from the back: neck to tail': ['三枚おろし：反対の身、背から包丁を入れる', 'The other side: cut in from the back'],
+  'Pat the fish dry with paper': ['魚の水気を紙で取る', 'Pat the fish dry'],
+  'Cut off the chest and belly fins': ['胸びれと腹びれを切り落とす', 'Cut off the chest and belly fins'],
+  'Pat the fillets dry with paper': ['身の水気を紙で取る', 'Pat the fillets dry'],
+  'Split along the pin bones: back and belly': ['小骨にそって、背と腹に分ける', 'Split back and belly along the pin bones'],
+  'Skin the saku with the knife': ['サクの皮を引く', 'Skin the saku'],
   'Shave off the belly bones': ['腹骨をすき取る', 'Shave off the belly bones'],
   'Tweezers: pull the pin bones': ['小骨を抜く', 'Pull the pin bones'],
   'Skin it with the knife': ['皮を引く', 'Skin it'],
@@ -198,6 +210,13 @@ export function aimOf(step: StepKey, aim: StepKey | null): StepKey | null {
   return firstWork();
 }
 
+/** The blade is held to its line turned another way than the cut wants: how the wrist turns it (the owner, 2027-01-01: told by how much of the thumb is seen). */
+const TURN_BLADE: Record<KnifeWay, Words> = {
+  upright: ['包丁を縦にする。手の甲を上に向ける', 'Turn the blade upright: the back of your hand up'],
+  slant: ['包丁を斜めにする。親指を上に向ける', 'Slant the blade: your thumb up'],
+  flat: ['包丁を寝かせる。手のひらを少し上に向ける', 'Lay the blade flat: your palm a little up'],
+};
+
 /** What the clean hands go to: the ordered neta, or the next fish. */
 function firstWork(): StepKey | null {
   if (prep.active) return prep.next === 'take' ? 'takeMaterial' : null;
@@ -251,6 +270,10 @@ function howOf(step: StepKey): string {
   if (way) return say(way);
   const pick = (held: boolean, take: Words, then: Words): string => fill(held ? then : take);
   switch (step) {
+    case 'cut':
+      if (bladeWay.off && bladeWay.want) return fill(TURN_BLADE[bladeWay.want]);
+      if (bladeWay.want === 'upright') break;
+      return fill(['{neta}をネタに添え、包丁を斜めにして手前に引く', 'Your {neta} on the fish; slant the blade, draw it to you']);
     case 'takeSaku': {
       const order = service.order;
       return order && NETA[MENU[order.item].neta[0]].prep === 'saku'
@@ -275,18 +298,33 @@ function howOf(step: StepKey): string {
     case 'pullPins':
       return pick(prep.tweezersHeld, ['まず、毛抜きをつまむ', 'First pinch the tweezers'], ['先を骨にあてて、上に引き抜く', 'Tips to a bone, then pull it up']);
     case 'wipePaper':
-      return pick(prep.paperHeld, ['まず、紙を1枚つまむ', 'First pinch a sheet of paper'], ['紙で、サクの上をこする', 'Rub the fish with the paper']);
+      return pick(prep.paperHeld, ['まず、包丁ラックの横の紙を1枚つまむ', 'First pinch a sheet of the paper beside the knife rack'], prep.where === 'table' ? ['紙で、身の上をこする', 'Rub the fillets with the paper'] : ['紙で、サクの上をこする', 'Rub the fish with the paper']);
     case 'turnFish':
       return prep.turnEnds ? fill(['尻尾をつまんで、反対側へ動かす', 'Pinch the tail and take it over to the other side']) : fill(['つまんで、持ち上げる', 'Pinch the fish and lift it']);
     case 'rinseFish':
       return fill(['水の下で、たわしを魚にあててこする', 'Rub the fish with the brush, under the water']);
     case 'cutPrep':
-      if (prep.guideBone) return fill(['{neta}で押さえ、首から尻尾へ中骨にそって切る', 'Hold it with your {neta}, cut along the bone from neck to tail']);
+      if (bladeWay.off && bladeWay.want) return fill(TURN_BLADE[bladeWay.want]);
+      if (prep.guideSlit && prep.say.startsWith('Score')) return fill(['印に刃先を入れて、中骨にそって頭のほうへ切る', 'Put the tip in at the mark, score along the backbone toward the head']);
+      if (prep.guideSlit) return fill(['印（肛門）に刃先を入れて、頭のほうへ切る', 'Put the tip in at the mark (the vent), cut toward the head']);
+      if (prep.guideBone) return fill(['{neta}で押さえ、包丁を寝かせて首から尻尾へ切る', 'Hold it with your {neta}; blade flat, cut from neck to tail']);
+      if (prep.guideLow) return fill(['{neta}で押さえ、包丁を寝かせて線にそって切る', 'Hold it with your {neta}; blade flat, cut along the line']);
       return fill(['{neta}で押さえて、線にそって切る', 'Hold it with your {neta}, cut along the line']);
     case 'pullPrep':
       return fill(['両手でつまんで、引き離す', 'Pinch with both hands and pull apart']);
     case 'holdKnife':
+      if (progress.knifeGripAt.y < WORK_COUNTER_TOP) {
+        return fill(
+          prep.active
+            ? ['まず腰のラックの包丁：柄をつまみ、グーで握る', 'First the knife in the rack at your waist: pinch its handle, then your fist']
+            : ['腰のラックから、{rice}で柄をつまみ、グーで握る', 'In the rack at your waist: pinch the handle with your {rice}, then your fist'],
+        );
+      }
       if (prep.active) return fill(['まず包丁を持つ：柄をつまんで取り、グーで握る', 'First the knife: pinch its handle, then hold it in your fist']);
+      break;
+    case 'holdDeba':
+      // Kept in the rack under the table's top, or lying on its rest beside the board.
+      if (prep.debaAt.y < SINK_TOP) return fill(['まず腰のラックの出刃包丁：柄をつまみ、グーで握る', 'First the deba in the rack at your waist: pinch its handle, then your fist']);
       break;
     case 'rotate':
       // Outward: a left-handed chef turns it the other way.

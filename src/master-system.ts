@@ -13,7 +13,8 @@ import {
 import { coach, type Grade, type MistakeKey, type StepKey, type StockWarning } from './coach.js';
 import { debugLines } from './debug.js';
 import { fishOrder } from './fish-order.js';
-import { chef, cupboard, cure, day, holdingAnything, nakago, nakagoWanted, orderKind, orderNeta, type Place, prep, progress, range, service, prawn, shari, sharpen, sharpenWanted, staff, tamago, tap, tea, tsume, isAt } from './game-state.js';
+import type { KnifeWay } from './knife-hold.js';
+import { bladeWay, chef, cupboard, cure, day, holdingAnything, knifeTwist, nakago, nakagoWanted, orderKind, orderNeta, type Place, prep, progress, range, service, prawn, shari, sharpen, sharpenWanted, staff, tamago, tap, tea, tsume, isAt } from './game-state.js';
 import { BACK_ROW_Z, DRAIN_SPOT_X, FOOD_SHELF_X, FOOD_SHELF_Z, RANGE_HEIGHT, SINK_BASIN_X, SINK_TOP, STOVE_X, WORKTABLE_X } from './layout.js';
 import { handedness, sideSign, sideX } from './handedness.js';
 import { hands } from './hands.js';
@@ -285,11 +286,11 @@ class GhostHand {
     this.root.visible = false;
   }
 
-  /** curl 0..1 = open..fist, pinch 0..1, point = index stays straight. */
-  pose(at: Vector3, yaw: number, curl: number, pinch: number, point = false): void {
+  /** curl 0..1 = open..fist, pinch 0..1, point = index stays straight, twist = the wrist's (0 palm down, 90 thumb up; degrees). */
+  pose(at: Vector3, yaw: number, curl: number, pinch: number, point = false, twist = 0): void {
     this.root.visible = true;
     this.root.position.copy(at);
-    this.root.rotation.set(0, yaw, 0);
+    this.root.rotation.set(0, yaw, ((this.root.scale.x < 0 ? twist : -twist) * Math.PI) / 180);
     for (let i = 0; i < 4; i++) {
       const c = i === 0 ? (point ? 0 : Math.max(curl, pinch * 0.55)) : curl;
       this.fingers[i].rotation.x = -c * 1.5;
@@ -301,6 +302,13 @@ class GhostHand {
     this.root.visible = false;
   }
 }
+
+/** Said while the blade is held to its line turned another way than the cut wants. */
+const TURN_BLADE: Record<KnifeWay, string> = {
+  upright: 'Blade upright: the back of your hand up',
+  slant: 'Slant the blade: thumb up, till you see its nail',
+  flat: 'Blade flat: turn the palm up, till you see the whole thumb',
+};
 
 /**
  * The master: a voice and a pair of see-through hands that show the basic
@@ -682,6 +690,9 @@ export class MasterSystem extends createSystem({
           return there(prep.brushHeld ? 'rinseFish' : 'holdBrush');
         case 'pins':
           return there('pullPins');
+        case 'wipe':
+          // The paper hangs beside the deba's rack there.
+          return there('wipePaper');
         case 'discard':
           return there('discardScrap');
         case 'stock':
@@ -829,9 +840,9 @@ export class MasterSystem extends createSystem({
       const key = { pan: 'panOn', turn: 'turnEgg', lid: 'lidTamago', press: 'pressLid', turnOut: 'turnOutTamago' } as const;
       return this.goTo('range', 'back', back, key[tamago.next]);
     }
-    // The oil from the food shelf (the pan hot); the paper from its box at the bar to wipe the pan; the cooled tamago from its lid on the work table.
+    // The oil from the food shelf (the pan hot); the paper from its holder at the work table to wipe the pan; the cooled tamago from its lid on the work table.
     if (tamago.next === 'oil') return this.goTo('shelf', 'back', back, 'oilPan');
-    if (tamago.next === 'wipe') return this.goTo('seat', 'front', back, 'wipePan');
+    if (tamago.next === 'wipe') return this.goTo('table', 'back', back, 'wipePan');
     if (tamago.next === 'out') return this.goTo('table', 'back', back, 'eggOut');
     // The suribachi from the cupboard under the sink onto the work table; the batter made in it there: ground, the eggs in, mixed; then taken to the pan.
     if (tamago.next === 'cupboard') return this.goTo('sink', 'back', back, 'cupboardTamago');
@@ -1062,7 +1073,9 @@ export class MasterSystem extends createSystem({
         return 'Rub the fish under the running water';
       case 'cutPrep':
         if (!prep.say) return null;
-        return prep.guideBone ? prep.say : `${prep.say}: draw the knife along the line`;
+        if (bladeWay.off && bladeWay.want) return TURN_BLADE[bladeWay.want];
+        if (prep.guideSlit) return prep.say.startsWith('Score') ? `${prep.say}: the tip in at the mark, then toward the head` : `${prep.say}: the tip in at the vent, then toward the head`;
+        return prep.guideBone ? `${prep.say}, the blade flat` : `${prep.say}: draw the knife along the line${prep.guideLow ? ', the blade flat' : ''}`;
       case 'pullPrep':
         return prep.say ? `${prep.say}: pinch with both hands and pull apart` : null;
       default:
@@ -1080,6 +1093,7 @@ export class MasterSystem extends createSystem({
   }
 
   private stepWord(step: StepKey): string {
+    if (step === 'cut' && bladeWay.off && bladeWay.want) return TURN_BLADE[bladeWay.want];
     const neta = orderNeta();
     if (step === 'takeSaku' && neta) return `Take the ${NETA[neta].name.toLowerCase()}`;
     if (step === 'spoonTopping' && neta) return `${neta === 'Uni' ? 'Spatula' : 'Spoon'} on the ${NETA[neta].name.toLowerCase()}`;
@@ -1163,9 +1177,10 @@ export class MasterSystem extends createSystem({
       case 'eggOut':
         return tamago.eggHeld ? StationKind.NetaCase : null;
       case 'wipePan':
-        return chef.hands.some((h) => h.holding === Held.Paper) ? null : StationKind.PaperBox;
+        // (The holder at the work table is no station: the master's mark shows it.)
+        return null;
       case 'wipePaper':
-        return StationKind.PaperBox;
+        return chef.facingBack ? null : StationKind.PaperBox;
       case 'clamsBoard':
       case 'brushTsume':
         return StationKind.CuttingBoard;
@@ -1470,7 +1485,8 @@ export class MasterSystem extends createSystem({
           out.copy(tamago.panAt).add(this.tmp.set(0, 0.18, 0));
           return;
         }
-        break;
+        out.copy(prep.paperAt).add(this.tmp.set(0, 0.15, 0));
+        return;
       case 'hangNet': {
         const free = range.netHeld ? range.burners.find((x) => x.state === 'out' && !x.net) : undefined;
         out.copy(free ? free.at : range.netAt).add(this.tmp.set(0, 0.22, 0));
@@ -1946,7 +1962,7 @@ export class MasterSystem extends createSystem({
         b.y += 0.07;
         c.y += 0.05;
         c.z += 0.1;
-        rice.pose(this.go(this.phase(2) * 1.4, b, c), yaw + slant, 1, 0);
+        rice.pose(this.go(this.phase(2) * 1.4, b, c), yaw + slant, 1, 0, false, knifeTwist());
         return true;
       }
       case 'wipeKnife': {
@@ -2182,18 +2198,19 @@ export class MasterSystem extends createSystem({
         // Toward the chef: +Z at the manaita, -Z at the back row.
         const dz = prep.where === 'board' ? 1 : -1;
         neta.pose(a.copy(prep.materialAt).add(off.set(-0.06 * dz * hs, 0.04, 0)), yaw, 0.1, 0);
-        if (prep.guideBone) {
-          // The blade flat across the fish, from the neck to the tail; the fist this side of it.
+        const way = prep.guideBone || prep.guideSlit;
+        if (way) {
+          // The blade flat across the fish, from the neck to the tail (the belly: from the vent to the head); the fist this side of it.
           const half = prep.guideLength / 2;
-          b.copy(g).add(off.set(-half * prep.guideBone, 0.02, 0.13 * dz));
-          c.copy(g).add(off.set(half * prep.guideBone, 0.02, 0.13 * dz));
-          rice.pose(this.go(this.phase(2.4) * 1.3, b, c), yaw, 1, 0);
+          b.copy(g).add(off.set(-half * way, 0.02, 0.13 * dz));
+          c.copy(g).add(off.set(half * way, 0.02, 0.13 * dz));
+          rice.pose(this.go(this.phase(2.4) * 1.3, b, c), yaw, 1, 0, false, knifeTwist());
           return true;
         }
         // The blade reaches 15 cm ahead of the fist: draw the fist back along the line.
         b.copy(g).add(off.set(0, 0.05, 0.09 * dz));
         c.copy(g).add(off.set(0, 0.05, 0.22 * dz));
-        rice.pose(this.go(this.phase(2) * 1.4, b, c), yaw, 1, 0);
+        rice.pose(this.go(this.phase(2) * 1.4, b, c), yaw, 1, 0, false, knifeTwist());
         return true;
       }
       case 'pullPrep': {

@@ -38,6 +38,9 @@ export const PREP_YIELD_LOSS: Record<Grade, number> = { Excellent: 0, Good: 1, P
 export const SCALE_RUB = 0.7;
 /** After a cut the blade counts as laid to the next line only this much later: the fist's way back from the one cut must not make the next. */
 export const CUT_BETWEEN_SECONDS = 0.8;
+/** Opening the belly, the point goes in this near the vent, or where it has come to (m along the line), and the last of the line it is through already. */
+export const SLIT_AHEAD = 0.04;
+export const SLIT_REST = 0.02;
 /** The fish under the tap is clean once the palm brush has been on it, or in the water, this long; how near the water, and how high over the fish, still counts. */
 export const RINSE_FISH_SECONDS = 1;
 export const RINSE_REACH = 0.1;
@@ -390,6 +393,32 @@ export const KNIFE_HOOK_DEG = 35;
 export const KNIFE_OPEN_SHARE = 0.4;
 /** A squeeze counts toward that bend only up to this many degrees over the straightest, so that easing off after a hard one keeps the knife. */
 export const KNIFE_SQUEEZE_CAP_DEG = 52;
+/** With the thumb and the index finger this near on the handle (HandReader.pinchStrength; about 2.9 cm between the tips) it is held, however straight the others read. */
+export const KNIFE_PINCH_HOLDS = 0.5;
+/**
+ * The three ways a blade is turned in the hand (the owner, 2027-01-01):
+ * upright, slanted, flat. Told by the wrist's twist (degrees from palm down;
+ * thumb up = 90). Shown on the Quest that day: -10, 105 and 140; at work
+ * heads were cut at 34..49. They overlap a little, and a way once met is
+ * kept for KNIFE_WAY_PLAY more, so that it does not flicker.
+ */
+export const KNIFE_WAY_TWIST = { upright: [-70, 75], slant: [45, 130], flat: [112, 230] } as const;
+export const KNIFE_WAY_PLAY = 8;
+/** Turned away from it for less than this on the way, the cut goes on (s). */
+export const KNIFE_WAY_SECONDS = 0.25;
+/** Between these twists the blade is seen upright, its edge straight down; past the second it turns with the wrist again by the third. */
+export const KNIFE_UPRIGHT_FROM = -50;
+export const KNIFE_UPRIGHT_TO = 50;
+export const KNIFE_UPRIGHT_LEAVE = 80;
+/**
+ * A held knife's turn is believed this far (degrees) as it is read, and
+ * farther only as the thumb's tip moves (m from the wrist, for each degree;
+ * the Quest's recordings, 2027-01-01: about 0.001 in true turns, 0.0002 while
+ * the reading only swung). What lasts is taken on this quickly (Hz).
+ */
+export const TURN_FREE_DEG = 5;
+export const TURN_THUMB_PER_DEG = 0.0007;
+export const TURN_SETTLE_HZ = 0.3;
 /** The fingers must read open for this long: a bad reading or two does not put the knife down (on the Quest, 2026-12-31, 0.1 s dropped it now and then). */
 export const KNIFE_OPEN_SECONDS = 0.2;
 /** On the cut line the fingers must stay open this long, and the hand may go unseen this long, before the knife is put down. */

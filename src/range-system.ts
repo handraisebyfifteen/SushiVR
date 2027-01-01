@@ -201,7 +201,7 @@ export class RangeSystem extends createSystem({
   private timerKey = NaN;
   private active = false;
   private cleared = false;
-  /** Where the belly lies on the board: right of the middle, clear of the paper box and the dishes at the back. */
+  /** Where the belly lies on the board: right of the middle, clear of the dishes at the back. */
   private readonly boardSpot = new Vector3(0.05, MANAITA_TOP, MANAITA_Z - 0.02);
   private readonly iceSpot = new Vector3();
   private readonly tmp = new Vector3();

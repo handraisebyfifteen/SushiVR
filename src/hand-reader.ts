@@ -95,6 +95,8 @@ export class HandReader {
   readonly wrist = new Vector3();
   /** The way the hand is turned (the wrist joint's rotation, world). */
   readonly wristQ = new Quaternion();
+  /** The thumb's tip from the wrist (world): it goes along when the wrist is truly turned. */
+  readonly thumbReach = new Vector3();
   /** The grasp point over the last frames (a ring), for pinchPoint. */
   private readonly graspRing = new Float32Array(GRASP_RING * 3);
   private readonly graspTime = new Float64Array(GRASP_RING);
@@ -227,6 +229,7 @@ export class HandReader {
     this.jointWorld('middle-finger-tip', joints, grip.matrixWorld, this.middleTip);
 
     this.jointWorld('wrist', joints, grip.matrixWorld, this.wrist);
+    this.thumbReach.subVectors(this.a, this.wrist);
     this.updatePalmFacing(joints, grip.matrixWorld);
     this.updateTurn(joints, grip.matrixWorld);
     this.updateHook(joints, grip.matrixWorld);

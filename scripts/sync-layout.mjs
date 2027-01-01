@@ -101,7 +101,7 @@ order.forEach((id, i) => {
 }
 
 // --- reach report: the ice box of the morning prep, near end of each material (neta hand) ---
-// and the other prep props: trash bin (neta hand, down at the left foot), paper box, and the
+// and the other prep props: trash bin (neta hand, down at the left foot), the kitchen paper by the knife rack, and the
 // telephone (facing the sink: the left hand is on +X).
 {
   const sx = -layout.SHOULDER_HALF_WIDTH;
@@ -119,7 +119,7 @@ order.forEach((id, i) => {
     console.log(`${name.padEnd(18)} ${px.toFixed(3).padStart(7)}  ${lean > 0 ? `${(lean * 100).toFixed(0)} cm` : 'ok'}`);
   };
   row('TrashBin', layout.TRASH_BIN_X, layout.TRASH_BIN_TOP + 0.05, layout.TRASH_BIN_Z, -layout.SHOULDER_HALF_WIDTH, layout.SHOULDER_BEHIND_EYES);
-  row('PaperBox', layout.PAPER_BOX_X, layout.MANAITA_TOP + 0.06, layout.MANAITA_Z - 0.1, -layout.SHOULDER_HALF_WIDTH, layout.SHOULDER_BEHIND_EYES);
+  row('PaperHolder', layout.SCENE_LAYOUT['paper-box'].position[0], layout.SCENE_LAYOUT['paper-box'].position[1] + 0.025, layout.SCENE_LAYOUT['paper-box'].position[2] + 0.02, -layout.SHOULDER_HALF_WIDTH, layout.SHOULDER_BEHIND_EYES);
   row('RiceTub', layout.RICE_TUB_X, layout.RICE_TUB_TOP + 0.03, layout.RICE_TUB_Z, layout.SHOULDER_HALF_WIDTH, layout.SHOULDER_BEHIND_EYES);
   // The knife's handle, 12 cm out of the knife box toward the chef, and the cloth beside the board (rice hand).
   row('KnifeHandle', layout.KNIFE_HOLDER_X + layout.KNIFE_REST[0], layout.WORK_COUNTER_TOP + layout.KNIFE_REST[1] + 0.03, layout.KNIFE_HOLDER_Z + layout.KNIFE_REST[2] + 0.12, layout.SHOULDER_HALF_WIDTH, layout.SHOULDER_BEHIND_EYES);

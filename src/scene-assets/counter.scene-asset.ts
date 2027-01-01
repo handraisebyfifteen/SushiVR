@@ -46,7 +46,7 @@ import {
 import { mergeBoxes, mergeGeometries } from './lib/batch.js';
 
 import { seg, seg2 } from './lib/detail.js';
-import { createDeba } from './lib/fillet-look.js';
+import { createDeba } from './lib/deba-look.js';
 /**
  * Sushi bar front: the chef's counter and everything on it, built from
  * primitives only (no external models). All sizes are meters. Each factory

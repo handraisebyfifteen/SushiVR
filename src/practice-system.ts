@@ -8,7 +8,7 @@ import {
   Quaternion,
   Vector3,
 } from '@iwsdk/core';
-import { type BurnerView, chef, cupboard, cure, holdingAnything, isAt, nakago, nakagoWanted, orderKind, orderNeta, type Place, prep, progress, range, prawn, service, shari, sharpen, staff, tamago, tap, tea, tsume } from './game-state.js';
+import { type BurnerView, chef, cupboard, cure, holdingAnything, isAt, knifeTwist, nakago, nakagoWanted, orderKind, orderNeta, type Place, prep, progress, range, prawn, service, shari, sharpen, staff, tamago, tap, tea, tsume } from './game-state.js';
 import type { HandReader } from './hand-reader.js';
 import { handedness, setLeftHanded, sideSign, sideX } from './handedness.js';
 import { hands } from './hands.js';
@@ -156,6 +156,8 @@ const REST: [Vector3, Vector3] = [v(-0.15, 0.98, -0.2), v(0.15, 0.98, -0.2)];
 const WORK = v(-0.06, 1.0, -0.27);
 /** Where the rice hand holds the knife between cuts (palm, chef's frame). */
 const KNIFE_READY = v(0.22, 0.93, -0.18);
+/** A slit made with the point: the hand's heading at its start and its end (degrees, + to the chef's left). The blade leaves the fist 45 degrees to the left of it. */
+const SLIT_YAW = [-85, -5] as const;
 /** A carried piece is let go here, from the geta's surface: above the case's glass, over its far half (inside the geta's zone, short of the geta itself). */
 const GETA_LET_GO = v(0, 0.32, 0.11);
 /** The rice tub, low on the right (world, facing the bar): down in it, and back up out of it. */
@@ -1190,6 +1192,20 @@ export class PracticeSystem extends createSystem({
     const material = prep.materialAt.clone();
     const g = prep.guideAt.clone();
     this.run(neta, 'Hand on the fish', [move(material, v(sideX(-0.07), 0.04, -0.03), 'palm', 0.3), wait(prep.guideBone ? 2 : 1.6), this.rest(neta)]);
+    if (prep.guideSlit) {
+      // The point in at the vent, then turned toward the head by the wrist, the fist staying this side of the belly.
+      const [from, to] = SLIT_YAW;
+      this.run(rice, prep.say || 'Open the belly', [
+        wait(0.3),
+        move(g, v(0, 0.14, 0.13), 'palm', 0.3, { yaw: from * sideSign() }),
+        move(g, v(0, 0.02, 0.13), 'palm', 0.15),
+        wait(0.35),
+        move(g, v(0, 0.02, 0.13), 'palm', 0.6, { yaw: to * sideSign() }),
+        move(g, v(0, 0.18, 0.13), 'palm', 0.15),
+        moveLocal(sideV(KNIFE_READY), 'palm', 0.3, { yaw: 0 }),
+      ]);
+      return;
+    }
     if (prep.guideBone) {
       // The blade flat across the fish, from its neck to the tail along the backbone; the palm this side of the fish.
       const half = (prep.guideLength / 2 + 0.02) * prep.guideBone * (chef.facingBack ? -1 : 1);
@@ -1384,6 +1400,25 @@ export class PracticeSystem extends createSystem({
     if (prep.next === 'tsume') return this.tsumeBrush();
     if (prep.next !== 'wipe') return this.say('Nothing to pat dry');
     const side = chef.riceSide;
+    if (prep.where === 'table') {
+      // The fillets beside the sink: a sheet from the holder by the deba's rack there.
+      const paper = this.handWith(Held.Paper);
+      if (paper === null) {
+        if (!this.reachPlace('table', 'back')) return;
+        return this.pickHold(side, prep.paperAt.clone(), 'A sheet of kitchen paper', v(0, 0.1, 0));
+      }
+      if (!this.reachPlace('table', 'back', (1 - paper) as 0 | 1)) return;
+      const at = prep.materialAt.clone();
+      return this.run(paper, 'Patting the fillets dry', [
+        move(at, v(0, 0.06, 0), 'grasp', 0.35),
+        move(at, v(0, 0.02, 0), 'grasp', 0.15),
+        rub(at, v(0, 0.02, 0), 'grasp', 3, 0.05, 2, () => prep.next !== 'wipe'),
+        move(prep.trashAt.clone(), v(0, 0.12, 0), 'grasp', 0.45),
+        pinch(0),
+        wait(0.1),
+        this.rest(paper),
+      ]);
+    }
     if (!this.ready(side, Held.None)) return;
     const box = prep.paperAt.clone();
     const fish = prep.materialAt.clone();
@@ -1907,10 +1942,10 @@ export class PracticeSystem extends createSystem({
     if (tamago.next === 'heat') return this.say('The pan heats on a medium flame');
     if (tamago.next === 'cool') return this.say('It cools a little on the lid');
     if (tamago.next === 'wipe') {
-      // A sheet from the paper box at the bar, then round inside the hot pan, then into the trash.
+      // A sheet from the holder at the work table, then round inside the hot pan, then into the trash.
       const paper = this.handWith(Held.Paper);
       if (paper === null) {
-        if (!this.reachPlace('seat', 'front')) return;
+        if (!this.reachPlace('table', 'back')) return;
         return this.pickHold(side, prep.paperAt.clone(), 'A sheet of kitchen paper', v(0, 0.1, 0));
       }
       if (!this.reachPlace('range', 'back', (1 - paper) as 0 | 1)) return;
@@ -3095,7 +3130,9 @@ export class PracticeSystem extends createSystem({
     if (this.shaky) yaw += SHAKE_YAW * Math.sin(0.9 * this.clock + shake.phase[3]);
     // Holding the neta or the rice: the hand turns over, palm up, as a chef holds them.
     const holding = chef.hands[d.side].holding;
-    const wantRoll = holding === Held.Neta || holding === Held.Rice ? Math.PI : 0;
+    // With a knife, as the cut wants the blade.
+    const twist = (knifeTwist() * Math.PI) / 180;
+    const wantRoll = holding === Held.Neta || holding === Held.Rice ? Math.PI : holding === Held.Knife || holding === Held.Deba ? (d.side === 1 ? -twist : twist) : 0;
     const rollStep = ROLL_RATE * delta;
     d.roll += Math.max(-rollStep, Math.min(rollStep, wantRoll - d.roll));
     this.euler.set(FINGER_PITCH, yaw, d.roll, 'YXZ');

@@ -4,6 +4,7 @@ import { DULL_CATCH_MAX, DULL_CATCH_MIN, KNIFE_DULL, KNIFE_WEAR_PER_CUT } from '
 import { Held, Judge } from './sushi-components.js';
 import { handedness, onHandsChanged } from './handedness.js';
 import { stage } from './stage.js';
+import type { KnifeWay } from './knife-hold.js';
 
 export type HeldKind = (typeof Held)[keyof typeof Held];
 export type JudgeKind = (typeof Judge)[keyof typeof Judge];
@@ -19,6 +20,15 @@ export interface HandState {
 }
 
 export type Place = 'seat' | 'table' | 'range' | 'sink' | 'drain' | 'shelf';
+
+/**
+ * How the cut in hand wants the blade turned (null: any way, or nothing to
+ * cut), and whether it is held to the line turned another way: then it does
+ * not cut (the owner, 2027-01-01: if anything cuts, it is not a game).
+ */
+export const bladeWay = { want: null as KnifeWay | null, off: false };
+/** How far the wrist is twisted for it, as the owner showed it (degrees; 0 = palm down). */
+export const knifeTwist = (): number => (bladeWay.want === 'flat' ? 140 : bladeWay.want === 'slant' ? 100 : 0);
 
 /** Plain game state shared by the systems (fast to read every frame). */
 export const chef = {
@@ -243,6 +253,8 @@ export const prep = {
   guideLow: false,
   /** It runs flat along the backbone: which way along X, from the neck to the tail (0: it does not). */
   guideBone: 0,
+  /** It is opened with the knife's point: which way along X, from the vent to the head (0: it is not). */
+  guideSlit: 0,
   /** Burners still lit (the gas range): the bar does not open with the fire on. */
   burnersOn: 0,
   /** Something of the range's work lies on the board (the bonito belly): no fish goes on it meanwhile. */
@@ -720,4 +732,13 @@ export const prawn = {
  */
 export function knifeTurn(): boolean {
   return prep.active || progress.knifeHeld || progress.sakuOnBoard || progress.squeezed;
+}
+
+/**
+ * Something is to be dried or wiped with kitchen paper: the fish, the seared
+ * belly, the tamago's pan. Only then does a pinch at its holder take a sheet
+ * (it hangs by the knife rack, where hands rest and go for the knife).
+ */
+export function paperTurn(): boolean {
+  return prep.active && (prep.next === 'wipe' || range.belly === 'wet' || tamago.next === 'wipe');
 }

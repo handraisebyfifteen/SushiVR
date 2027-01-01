@@ -21,6 +21,7 @@ import {
   SINK_TOP,
   STOVE_X,
   TABLE_SPOT_X,
+  WORK_SPOT_Z,
   WORKTABLE_X,
 } from './layout.js';
 import { chefRiceInService } from './pantry.js';
@@ -97,11 +98,11 @@ export class PlaceSystem extends createSystem({}) {
     this.fitIn = FIT_AFTER_RESET_SECONDS;
   };
   private readonly spots: Record<Exclude<Place, 'seat'>, Vector3> = {
-    table: new Vector3(TABLE_SPOT_X, 0, BACK_SPOT_Z),
+    table: new Vector3(TABLE_SPOT_X, 0, WORK_SPOT_Z),
     range: new Vector3(RANGE_SPOT_X, 0, BACK_SPOT_Z),
-    sink: new Vector3(SINK_SPOT_X, 0, BACK_SPOT_Z),
+    sink: new Vector3(SINK_SPOT_X, 0, WORK_SPOT_Z),
     shelf: new Vector3(SHELF_SPOT_X, 0, SHELF_SPOT_Z),
-    drain: new Vector3(DRAIN_SPOT_X, 0, BACK_SPOT_Z),
+    drain: new Vector3(DRAIN_SPOT_X, 0, WORK_SPOT_Z),
   };
   private readonly all: Record<Where, FarTarget<Where>> = {
     table: { id: 'table', at: new Vector3(WORKTABLE_X, SINK_TOP + 0.05, BACK_ROW_Z + 0.2), radius: 0.3 },

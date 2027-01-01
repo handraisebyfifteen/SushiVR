@@ -47,6 +47,24 @@ export interface PrepEffect {
 }
 
 /**
+ * What a cut along the bone opens while the blade goes (パカっと開く; the owner, 2027-01-01):
+ * the half over the bone lifts at the edge the blade went in by (-1 the back's, 1 the belly's), or
+ * all of it when it comes off the bone (0). The stroke calls `liftFlap` (fillet-look.ts) with how far it has come.
+ */
+export interface Flap {
+  part: string;
+  edge: 1 | -1 | 0;
+}
+
+/** A cut made with the point: the opening's part grows along the line with it (its triangles run from the line's start), and what lies inside comes out of it (root-local z, inside and out). */
+export interface Slit {
+  y: number;
+  from: 1 | -1;
+  mouth?: string;
+  inside?: { part: string; z: readonly [number, number] };
+}
+
+/**
  * Root-local points and lines. Stage 4 adds:
  *  - scale: the knife (the deba) scraped over the fish until the
  *    scales (the named overlay part) are gone.
@@ -63,8 +81,10 @@ export type PrepStep =
    * `low`: a shave, the blade flat along the board. `bone`: the blade flat
    * along the backbone, this high over the board, from the line's end on that
    * side (root-local: 1 = +X) all the way to the other, in as many strokes as it takes.
+   * `slit`: opened with the knife's point from the line's end on that side to
+   * the other, this high over the board; what it opens comes with it.
    */
-  | ({ kind: 'cut'; axis: 'z' | 'x'; at: number; mid: number; len: number; low?: boolean; bone?: { y: number; from: 1 | -1 }; say: string } & PrepEffect)
+  | ({ kind: 'cut'; axis: 'z' | 'x'; at: number; mid: number; len: number; low?: boolean; bone?: { y: number; from: 1 | -1; z?: number }; slit?: Slit; open?: Flap; say: string } & PrepEffect)
   | ({ kind: 'pull'; netaAt: Vector3; riceAt: Vector3; parts: string[]; say: string } & PrepEffect)
   | ({ kind: 'wipe'; say: string } & PrepEffect)
   /** `rub`: how far the knife is stroked over it till the scales are off (m); a fish with many of them when left out. `shave`: they come off under the blade laid flat (すき取り: the flounder); scraped with its edge otherwise. */

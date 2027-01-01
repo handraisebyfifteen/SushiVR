@@ -23,7 +23,7 @@ import { createMenuBoard } from './scene-assets/menu-board.scene-asset.js';
 import {
   createEntrance,
   createFoodShelf,
-  createPaperBox,
+  createPaperHolder,
   createBooksBoard,
   createPhone,
   createPhoneShelf,
@@ -74,7 +74,7 @@ export default defineAssets({
   'ice-box': createIceBox(),
   'nakago-preview': createNakagoPreview(),
   'trash-bin': createTrashBin(),
-  'paper-box': createPaperBox(),
+  'paper-box': createPaperHolder(),
   whetstone: createWhetstone(),
   phone: createPhone(),
   'phone-shelf': createPhoneShelf(),

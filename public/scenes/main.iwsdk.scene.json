@@ -264,7 +264,7 @@
     },
     {
       "id": "paper-box",
-      "name": "Kitchen Paper Box",
+      "name": "Kitchen Paper Holder",
       "content": {
         "type": "asset",
         "asset": "paper-box",
@@ -273,16 +273,16 @@
       },
       "transform": {
         "position": [
-          -0.2,
-          0.77,
-          -0.42
+          0.043,
+          0.67,
+          -0.07
         ]
       },
       "components": {
         "Station": {
           "kind": "PaperBox",
-          "radius": 0.08,
-          "height": 0.06
+          "radius": 0.06,
+          "height": 0.02
         }
       }
     },
@@ -306,7 +306,8 @@
         "Station": {
           "kind": "TrashBin",
           "radius": 0.14,
-          "height": 0.42
+          "height": 0.42,
+          "below": 0.3
         }
       }
     },

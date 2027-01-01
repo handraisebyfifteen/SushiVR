@@ -36,7 +36,7 @@ let wasabiCovered: boolean | null = null;
 /** Things that stand on the manaita and sink to the counter while it is away. */
 /** Stood to drain, the board leans back this far from lying flat (radians). */
 const LEAN = 1.42;
-const ON_BOARD = [StationKind.NoriBox, StationKind.Wasabi, StationKind.Tezu, StationKind.Makisu, StationKind.PaperBox] as const;
+const ON_BOARD = [StationKind.NoriBox, StationKind.Wasabi, StationKind.Tezu, StationKind.Makisu] as const;
 
 /**
  * From the end of the prep to opening:

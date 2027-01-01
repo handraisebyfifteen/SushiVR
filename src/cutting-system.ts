@@ -1,12 +1,12 @@
 import { BoxGeometry, createSystem, type Entity, Euler, Mesh, MeshBasicMaterial, type Object3D, Quaternion, Vector3 } from '@iwsdk/core';
 import { coach } from './coach.js';
 import { COLOR_DONE, COLOR_WARN, feedback, glowObject } from './feedback.js';
-import { chef, edgeCatches, knifeTurn, orderKind, orderTakes, prep, progress, service, type Side, wearKnife } from './game-state.js';
+import { bladeWay, chef, edgeCatches, knifeTurn, orderKind, orderTakes, paperTurn, prep, progress, service, type Side, wearKnife } from './game-state.js';
 import { handedness, homePose, type Pose, sideSign, sideX } from './handedness.js';
 import type { HandReader } from './hand-reader.js';
 import { hands, RubTracker } from './hands.js';
-import { hangRack, RackDrop, rackPose, YANAGIBA_SLOT } from './knife-rack.js';
-import { KnifeGrip, KnifeHold, type KnifeLine, newKnifeLine, YANAGIBA } from './knife-hold.js';
+import { atPaper, hangRack, RackDrop, rackPose, YANAGIBA_SLOT } from './knife-rack.js';
+import { CUT_LIT, CUT_UNLIT, KnifeGrip, KnifeHold, type KnifeLine, newKnifeLine, YANAGIBA } from './knife-hold.js';
 import { KNIFE_RACK_BAR, WORK_COUNTER_TOP } from './layout.js';
 import { NETA, type NetaId } from './menu.js';
 import { caseApi } from './neta-case-system.js';
@@ -34,9 +34,6 @@ const EDGE_FROM = 0.03;
 const EDGE_TO = 0.001;
 /** The slice's cut, from the middle of the saku's width to either side (along the slanted line). */
 const SLICE_HALF = 0.04;
-/** The guide line, and while the blade follows it. */
-const GUIDE_COLOR = '#ffffff';
-const GUIDE_ON_COLOR = '#9be8b0';
 /** A pinch this close to the saku lying on the board picks it up again. */
 const PICK_DISTANCE = 0.1;
 /** The knife's handle along its own X, from the bolster to the butt (src/scene-assets/counter.scene-asset.ts createKnife). */
@@ -98,6 +95,9 @@ export class CuttingSystem extends createSystem({
   /** The work was on last frame: the knife starts in the rack, and goes home to it at the end. */
   private working = false;
   private guide!: Mesh<BoxGeometry, MeshBasicMaterial>;
+  /** The blade over the line is turned as the slice wants; and how far back it began to be drawn when it is not. */
+  private wayRight = true;
+  private wrongFrom = Infinity;
   /** The cut line (world): through the middle of the saku's width, toward the chef; to its side, away from the tip's; the tip's heading (degrees). */
   private readonly lineAt = new Vector3();
   private readonly lineDir = new Vector3();
@@ -132,7 +132,7 @@ export class CuttingSystem extends createSystem({
       this.knife && !this.knifeHeld ? this.toHandle(this.tmp.copy(point), this.knife.object3D!) : Infinity;
     this.guide = new Mesh(
       new BoxGeometry(0.006, 0.003, 0.08),
-      new MeshBasicMaterial({ color: GUIDE_COLOR, transparent: true, opacity: 0.9 }),
+      new MeshBasicMaterial({ color: CUT_UNLIT, transparent: true, opacity: 0.9 }),
     );
     this.guide.name = 'CutGuide';
     this.guide.visible = false;
@@ -366,6 +366,8 @@ export class CuttingSystem extends createSystem({
       const hooked = this.grip.hooks(hand, beside);
       // Wiped and put down with the piece under way, its work is over: fingers closing by it mean something else.
       if (!prep.active && !chef.knifeDirty && progress.kind !== null && progress.kind !== 'maki') return;
+      // The kitchen paper hangs beside the rack: fingers nearer to it, while it is wanted, are after a sheet.
+      if (this.inRack && paperTurn() && atPaper(YANAGIBA_SLOT, hand.grasp, hand.pinchPoint(this.tmp))) return;
       if (hand.tracked && state.holding === Held.None && (gripped || pinched || hooked)) {
         this.knifeHeld = true;
         this.grip.take(hand, gripped || hooked);
@@ -456,9 +458,12 @@ export class CuttingSystem extends createSystem({
       this.guide.visible = false;
       this.restAge = Infinity;
       this.leaveLine();
+      if (!prep.active) bladeWay.want = null;
       return;
     }
     this.guide.visible = true;
+    // A block (the tamago) straight down, a fish at a slant.
+    bladeWay.want = this.lineYaw === 0 ? 'upright' : 'slant';
     this.guide.position.set(this.lineAt.x, this.lineAt.y + 0.04, this.lineAt.z);
     this.guide.rotation.y = (this.lineYaw * Math.PI) / 180;
 
@@ -485,7 +490,22 @@ export class CuttingSystem extends createSystem({
       height < (was ? CUT_LINE_HIGH : CUT_LINE_LOW);
     if (!near) return this.leaveLine();
     this.onLine = true;
-    if (!was) this.guide.material.color.set(GUIDE_ON_COLOR);
+    // It lights while the blade over it is turned as the slice wants; turned another way it does not cut, and is seen as it is held.
+    this.wayRight = knifeApi.hold.cuts(bladeWay.want, !was, delta);
+    bladeWay.off = !this.wayRight;
+    this.guide.material.color.set(this.wayRight ? CUT_LIT : CUT_UNLIT);
+    if (!this.wayRight) {
+      if (this.cutFrom !== null) this.cutFrom = null;
+      this.wrongFrom = Math.min(this.wrongFrom, drawn);
+      if (drawn - this.wrongFrom >= SLICE_STROKE) {
+        this.wrongFrom = Infinity;
+        coach.nudge();
+        console.log(`[Cutting] the blade is turned another way (twist ${knifeApi.hold.twistDeg.toFixed(0)}, wanted ${bladeWay.want})`);
+      }
+      this.cutPart = 0;
+      return;
+    }
+    this.wrongFrom = Infinity;
 
     // The stroke is the draw toward the chest, along the line or straight, from the farthest off the hand went (after a catch it is drawn again from there).
     this.cutFrom = this.cutFrom === null ? drawn : Math.min(this.cutFrom, drawn);
@@ -527,8 +547,12 @@ export class CuttingSystem extends createSystem({
   }
 
   private leaveLine(): void {
-    if (this.onLine) this.guide.material.color.set(GUIDE_COLOR);
+    if (this.onLine) {
+      this.guide.material.color.set(CUT_UNLIT);
+      bladeWay.off = false;
+    }
     this.onLine = false;
+    this.wrongFrom = Infinity;
     this.cutFrom = null;
   }
 
@@ -540,7 +564,7 @@ export class CuttingSystem extends createSystem({
   private poseKnife(knifeObject: Object3D, delta: number): void {
     let line = knifeApi.line;
     knifeApi.line = null;
-    if (this.onLine) {
+    if (this.onLine && this.wayRight) {
       line = this.sliceLine;
       // From the chef's end of the slice to its far one, down through the fish as the stroke goes on.
       line.from.copy(this.lineAt).addScaledVector(this.lineDir, SLICE_HALF);

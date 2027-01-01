@@ -1,6 +1,6 @@
 import { Matrix4, type Object3D, Quaternion, Vector3 } from '@iwsdk/core';
 import type { HandReader } from './hand-reader.js';
-import { PROMPT, Steady } from './steady.js';
+import { BorneTurn, PROMPT, Steady } from './steady.js';
 import {
   CUT_LINE_SECONDS,
   KNIFE_CLOSE_SECONDS,
@@ -8,7 +8,14 @@ import {
   KNIFE_LOST_SECONDS,
   KNIFE_OPEN_DEG,
   KNIFE_OPEN_SHARE,
+  KNIFE_PINCH_HOLDS,
   KNIFE_SQUEEZE_CAP_DEG,
+  KNIFE_UPRIGHT_FROM,
+  KNIFE_UPRIGHT_LEAVE,
+  KNIFE_UPRIGHT_TO,
+  KNIFE_WAY_PLAY,
+  KNIFE_WAY_SECONDS,
+  KNIFE_WAY_TWIST,
 } from './tuning.js';
 
 /**
@@ -44,6 +51,13 @@ function gripOf(left: boolean): Quaternion {
 }
 const GRIPS: readonly [Quaternion, Quaternion] = [gripOf(true), gripOf(false)];
 
+/** A cut's line, and lit: the blade is over it, turned the way the cut wants. */
+export const CUT_UNLIT = '#ffffff';
+export const CUT_LIT = '#9be8b0';
+
+/** How a cut wants the blade turned. */
+export type KnifeWay = keyof typeof KNIFE_WAY_TWIST;
+
 /** A knife's own measures along its +X: from its origin back to the middle of the hand on the handle, on to the tip; the handle's height over the origin; the edge below the middle line. */
 export interface KnifeShape {
   grip: number;
@@ -70,12 +84,14 @@ export interface KnifeLine {
   edge: Vector3;
   /** Upright, leaning by this much (radians). */
   lean: number;
+  /** For one it is moved along: how far along it (0..1) the blade is turned to by the wrist; below 0, right across from the fist. */
+  aim: number;
   /** The blade turns at most this far from the line itself (radians; only for one it lies along). */
   swing: number;
 }
 
 export function newKnifeLine(): KnifeLine {
-  return { from: new Vector3(), to: new Vector3(), along: true, floor: 0, part: 0, flat: false, edge: new Vector3(-1, 0, 0), lean: 0, swing: Math.PI };
+  return { from: new Vector3(), to: new Vector3(), along: true, floor: 0, part: 0, flat: false, edge: new Vector3(-1, 0, 0), lean: 0, aim: -1, swing: Math.PI };
 }
 
 /** A knife as a hand holds it: through the fist, turning with the wrist, and laid to the cut near its line. */
@@ -84,13 +100,22 @@ export class KnifeHold {
   readonly fist = new Vector3();
   /** The middle of the blade as the hand alone holds it, before it is laid to a cut (world): where the player sees it on the way there. */
   readonly mid = new Vector3();
+  /** Its tip, held so (world). */
+  readonly point = new Vector3();
   /** The blade as it is seen: where it leaves the handle, and its tip (world). */
   readonly heel = new Vector3();
   readonly tip = new Vector3();
+  /** The wrist's twist (degrees): palm down 0, thumb up 90, palm up 180; on round to -90, thumb down. */
+  twistDeg = 0;
+  private way: KnifeWay | null = null;
+  private wrongFor = 0;
   /** How far it has settled onto the line (0..1). */
   settled = 0;
   private readonly steady = new Steady(PROMPT);
+  private readonly turn = new BorneTurn();
+  private readonly wrist = new Quaternion();
   private readonly q = new Quaternion();
+  private readonly turned = new Quaternion();
   private readonly laid = new Quaternion();
   private readonly shown = new Quaternion();
   private readonly at = new Vector3();
@@ -106,6 +131,7 @@ export class KnifeHold {
   /** Just taken: it starts from where the hand is. */
   reset(): void {
     this.steady.reset();
+    this.turn.reset();
     this.settled = 0;
   }
 
@@ -113,11 +139,65 @@ export class KnifeHold {
   read(hand: HandReader, side: number, delta: number): void {
     this.side = side;
     if (hand.tracked) {
-      this.at.set(0, -FIST_UNDER, -FIST_AHEAD).applyQuaternion(hand.wristQ).add(hand.palm);
-      this.steady.update(this.at, this.q.copy(hand.wristQ).multiply(GRIPS[this.side]), delta);
-    }
+      this.turn.read(hand.wristQ, hand.thumbReach, delta, this.wrist);
+      this.at.set(0, -FIST_UNDER, -FIST_AHEAD).applyQuaternion(this.wrist).add(hand.palm);
+      this.grip(this.wrist);
+      this.steady.update(this.at, this.q, delta);
+    } else this.turn.reset();
     this.fist.copy(this.steady.position);
     this.mid.set(this.shape.grip + this.shape.tip / 2, 0, 0).applyQuaternion(this.steady.quaternion).add(this.fist);
+    this.point.set(this.shape.grip + this.shape.tip, 0, 0).applyQuaternion(this.steady.quaternion).add(this.fist);
+  }
+
+  /** Whether the hand turns the blade the way a cut wants it. */
+  fits(way: KnifeWay): boolean {
+    const [low, high] = KNIFE_WAY_TWIST[way];
+    const play = this.way === way ? KNIFE_WAY_PLAY : 0;
+    const twist = this.twistDeg < -130 ? this.twistDeg + 360 : this.twistDeg;
+    const fits = twist >= low - play && twist <= high + play;
+    this.way = fits ? way : null;
+    return fits;
+  }
+
+  /**
+   * At a cut's line: whether the blade may cut. Turned another way from the
+   * start it may not; turned away for a moment on the way it still does.
+   */
+  cuts(way: KnifeWay | null, arrived: boolean, delta: number): boolean {
+    this.wrongFor = !way || this.fits(way) ? 0 : arrived ? Infinity : this.wrongFor + delta;
+    return this.wrongFor < KNIFE_WAY_SECONDS;
+  }
+
+  /**
+   * The blade in the fist (into `q`). Fixed in it, it was upright only with
+   * the wrist twisted 50 degrees; held with the back of the hand up, as the
+   * owner holds it to cut straight down (the Quest, 2027-01-01), it leaned 60
+   * degrees the wrong way, while slanted and flat looked right. So up to
+   * there the handle turns in the fist and the edge looks straight down.
+   */
+  private grip(wrist: Quaternion): void {
+    this.q.copy(wrist).multiply(GRIPS[this.side]);
+    this.edge.copy(X).applyQuaternion(wrist);
+    this.up.set(0, 1, 0).applyQuaternion(wrist);
+    // The fingers straight up or down: no twist to tell.
+    const level = Math.hypot(this.edge.y, this.up.y);
+    if (level > 0.25) this.twistDeg = Math.atan2(this.side === 0 ? this.edge.y : -this.edge.y, this.up.y) / RAD;
+    const t = this.twistDeg;
+    const share = t < KNIFE_UPRIGHT_FROM ? (t + 180) / (KNIFE_UPRIGHT_FROM + 180) : t > KNIFE_UPRIGHT_TO ? 1 - (t - KNIFE_UPRIGHT_TO) / (KNIFE_UPRIGHT_LEAVE - KNIFE_UPRIGHT_TO) : 1;
+    if (share <= 0) return;
+    // Straight down as far as the blade allows; one that points up or down has no edge to right.
+    this.dir.copy(X).applyQuaternion(this.q);
+    this.up.set(0, -1, 0).addScaledVector(this.dir, this.dir.y);
+    const flat = this.up.length();
+    const sure = Math.min(1, Math.max(0, (Math.min(level, flat) - 0.25) / 0.3));
+    if (sure <= 0) return;
+    this.edge.copy(Z).applyQuaternion(this.q);
+    const turn = this.to.crossVectors(this.up, this.edge).dot(this.dir);
+    let lean = Math.atan2(turn, this.up.dot(this.edge)) / RAD;
+    // Counted on from where the twist has it, not the short way round.
+    const expect = (t - EDGE_DOWN_TWIST_DEG) * (this.side === 0 ? -1 : 1);
+    lean += 360 * Math.round((expect - lean) / 360);
+    this.q.premultiply(this.turned.setFromAxisAngle(this.dir, -lean * share * sure * RAD));
   }
 
   /** The knife in the hand, or on the way to lie along the cut. */
@@ -139,8 +219,9 @@ export class KnifeHold {
   private lay(line: KnifeLine): void {
     const f = this.fist;
     const { from, to } = line;
-    // Where on the line it is held to: its far end, or right across from the hand.
+    // Where on the line it is held to: its far end, where the wrist turns it, or right across from the hand.
     if (line.along) this.to.copy(to);
+    else if (line.aim >= 0) this.to.lerpVectors(from, to, line.aim);
     else {
       const lx = to.x - from.x, lz = to.z - from.z;
       const l2 = lx * lx + lz * lz;
@@ -187,7 +268,11 @@ export class KnifeHold {
 /**
  * A hand on a knife's handle. It may be chosen with a pinch; once in the hand
  * it is held with the fist (the owner, 2026-12-31), or with the fingers bent
- * round it: opening them lets go. A pinch alone keeps it till they close.
+ * round it: opening them lets go. A pinch alone keeps it too, before they
+ * have closed and after: on the Quest (2027-01-01) the fist loosened to the
+ * thumb and the index finger on the handle while the other hand worked, and
+ * the knife was gone from it four times; each time it was put down for good
+ * that pinch had opened.
  */
 export class KnifeGrip {
   /** The fingers have closed round the handle. */
@@ -219,7 +304,9 @@ export class KnifeGrip {
     const round = this.wrapped && hand.hookDeg > this.openHook + Math.min(this.heldHook - this.openHook, KNIFE_SQUEEZE_CAP_DEG) * KNIFE_OPEN_SHARE;
     // One hand hides the other over the board: unseen for a moment, the knife stays in it.
     this.lostTime = hand.tracked ? 0 : this.lostTime + delta;
-    if (hand.tracked) this.openTime = hand.fist || round || (!this.wrapped && hand.pinch) ? 0 : this.openTime + delta;
+    // (A pinch loosened for a moment is one still, up to KNIFE_PINCH_HOLDS.)
+    const pinched = hand.pinch || (this.wrapped && hand.pinchStrength > KNIFE_PINCH_HOLDS);
+    if (hand.tracked) this.openTime = hand.fist || round || pinched ? 0 : this.openTime + delta;
     const open = this.openTime >= (this.wrapped ? openFor : Math.max(openFor, KNIFE_CLOSE_SECONDS));
     if (!open && this.lostTime < KNIFE_LOST_SECONDS) return true;
     this.openHook = Infinity;

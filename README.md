@@ -45,8 +45,8 @@ view blinks, and the stool is under you, the bar in front of you and your eyes
 at the seated chef's height (`src/place-system.ts`). It is fitted again after
 the headset's own recentre, and by the "Fit the bar to me" line on the small
 tag beside the board (an empty hand pinches it; look ahead for the two seconds
-after). The tag's other line starts the same game or stage again, once you
-have said yes.
+after). The tag's second line starts the same game or stage again, and its
+third (VRを終わる, Leave VR) ends the VR session, each once you have said yes.
 
 Read this in Japanese: [README.ja.md](README.ja.md)
 
@@ -84,8 +84,9 @@ the customer side. You sit in the middle of a 1 m chef's aisle. In front of
 you is the 1 m cutting board (36 cm deep) on a stainless cold table, with the wasabi dish and tezu bowl
 (vinegar water) side by side at its right-back corner (hold a pinch for 0.6 s to move either;
 the spot is remembered; the wasabi's dish is kept turned over except while
-the bar is open), the nori tin (red, its lid opening as your hand comes
-near while the order uses nori: a gunkan or a roll) and a box of kitchen paper at its left-back corner, the styrofoam ice box of the morning's fish on the counter
+the bar is open), kitchen paper beside the knife rack at your waist (and by the
+work table's rack), the nori tin (red, its lid opening as your hand comes
+near while the order uses nori: a gunkan or a roll) at its left-back corner, the styrofoam ice box of the morning's fish on the counter
 beside the board's left end (put away once the bar opens), a trash bin at
 your left foot, the bamboo
 mat (makisu) rolled up at its left edge (it lies open in front of you while
@@ -346,7 +347,7 @@ and the pots go on first, the fish is cut while they cook.
      blood line, then goes back on the ice to be seared (step 7).
    - Squid: pull the legs out of the body, cut off the guts, open the legs
      flat and the body; peel the body's skin off by hand (pull, as with the
-     wrapping) and pat it dry with a sheet from the kitchen-paper box.
+     wrapping) and pat it dry with kitchen paper from beside the knife rack.
    Pinch each saku and let go over the case: it fills its place (the squid
    legs are geso). What comes off (wrapping, skin, blood line, guts, used
    paper) stays on the board's right: drop it in the trash bin at your left
@@ -366,9 +367,11 @@ and the pots go on first, the fish is cut while they cook.
      with the other hand pinch the tail and take it over to the other side to
      turn the fish (end over end: a fish is worked belly toward you), scale
      that side, and turn it back, head left and belly toward you. Then cut off
-     the head, open the jack's belly, put the deba down, and pull the guts out
-     with the right hand while the left holds the fish. The head and guts go
-     in the trash bin by the sink.
+     the head and open the jack's belly: put the point in at the vent (肛門,
+     the yellow mark), right before the belly-side fin, and cut toward the
+     head; turning the wrist is enough. The guts swell out as it opens. Put
+     the deba down and pull the guts out with the right hand while the left
+     holds the fish. The head and guts go in the trash bin before the board.
    - Washing (水洗い), once, after the guts: carry the fish into the sink and
      let it go, open the tap, take the palm brush (パームたわし) from the
      basin's right and scrub the fish in the water for a moment. Open the hand
@@ -391,7 +394,8 @@ and the pots go on first, the fish is cut while they cook.
      flounder's fillets have their engawa cut off instead. The hamachi half:
      unwrapped, belly bones, pin bones, skin, then back and belly.
    - Then the moisture off (the shop's way: white fish is ready once it is
-     dry): a sheet from the kitchen-paper box, patted over the saku.
+     dry): a sheet of kitchen paper from beside the knife rack, patted over
+     the saku.
    Every saku and engawa goes into the case.
    - On the full difficulty, the kohada and the saba too (the shop's way:
      cured on the day). The kohada come whole, eight a day, one a piece
@@ -521,7 +525,13 @@ name and whether wasabi is wanted):
    ticket shows on the machine housing at the left end.
 2. Right hand: take the knife by its handle: pinch it (or close the hand on
    it) and hold it in your fist. The blade comes out by the thumb and turns
-   with your wrist (`src/knife-hold.ts`). With the left palm resting on the block, draw the blade toward you along the
+   with your wrist (`src/knife-hold.ts`). How much of the thumb you
+   see tells its direction: the back of the hand up = upright, thumb up until
+   its nail shows = slanted, palm up until the whole thumb shows = flat. A cut
+   only works with the blade turned its way, and then its line lights green:
+   fish for nigiri slanted, the tamago and most prep cuts upright, along the
+   bone, belly bones and skin flat (a belly is opened any way; a roll's cuts
+   do not ask). With the left palm resting on the block, draw the blade toward you along the
    guide line at its cut end: one slice, and the block, a slice
    shorter, goes back to the case. The line runs slantwise (45°; the tamago's
    straight across): cut straight across, a slice of a saku is too small for a
@@ -832,7 +842,7 @@ them. To try the glasses in the emulator, set `dev.emulator.device` in
 | `src/fish-order.ts` | The difficulty, the fish shop's order (amounts) and the case kept from day to day |
 | `src/fish-order-system.ts` | The morning's case stock, ordering from the case, the order slip, the difficulty sign, the day's close |
 | `src/place-system.ts` | Where the chef stands: the stool, or a step back at the work table or the range, stepped or walked to; the bar fitted to the player |
-| `src/restart-tag-system.ts` | The small tag beside the board: fit the bar to me, start again |
+| `src/restart-tag-system.ts` | The small tag beside the board: fit the bar to me, start again, leave VR |
 | `src/knife-hold.ts` | How a knife is taken and held: through the fist, turning with the wrist, its blade laid to the cut near the line |
 | `src/steady.ts` | Takes the hand's tremble out of what it holds (the knife, the piece) |
 | `src/shari-system.ts` | The shari: the gas rice cooker, the hangiri, the awasezu, the paddle, the ohitsu |

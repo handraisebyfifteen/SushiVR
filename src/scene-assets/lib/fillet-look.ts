@@ -13,11 +13,12 @@ import {
   SphereGeometry,
   Vector3,
   TorusGeometry,
+  type Object3D,
 } from '@iwsdk/core';
 import type { NetaId } from '../../menu.js';
 import { fishSakuGeometry, prepMaterial, roundedBlock } from './neta-look.js';
 import { paint, patterned, taperedTube, weld } from './neta-paint.js';
-import type { PrepMaterialLook, PrepStep } from './prep-look.js';
+import type { Flap, PrepMaterialLook, PrepStep } from './prep-look.js';
 
 import { seg, seg2 } from './detail.js';
 /**
@@ -166,21 +167,144 @@ export function cap(s: Sta, a: number, b: number, steps: number, want: Vector3):
  * of its cut faces (the bone plane y = t, and for a quarter the middle
  * plane z = 0), its ends capped.
  */
-function bodyPiece(st: Sta[], a: number, b: number, skin: (p: Vector3, n: Vector3, out: Color) => void): BufferGeometry {
+function bodyPiece(st: Sta[], a: number, b: number, skin: (p: Vector3, n: Vector3, out: Color) => void, hollow?: Hollow): BufferGeometry {
   const n = Math.max(4, Math.round(((b - a) / Math.PI) * 14));
   const parts: BufferGeometry[] = [paint(shell(st, a, b, n), skin)];
   const top = Math.sin((a + b) / 2) > 0;
   const quarter = b - a < Math.PI * 0.9;
   const lo = Math.cos(b);
   const hi = Math.cos(a);
+  const away = new Vector3(0, top ? -1 : 1, 0);
+  if (hollow && !quarter) {
+    // A half with the belly's hollow in it: the bone plane on both sides of the hollow, its wall, and the front end open round it.
+    parts.push(
+      patterned(strip(st, (s, k, out) => out.set(s.x, s.t, k ? hollowZ(s, hollow, Math.PI) : -s.w), away)),
+      patterned(strip(st, (s, k, out) => out.set(s.x, s.t, k ? s.w : hollowZ(s, hollow, 0)), away)),
+      hollowWall(st, hollow, a, b, n, away),
+      patterned(hollowCap(st[0], hollow, a, b, n)),
+      patterned(cap(st[st.length - 1], a, b, n, new Vector3(1, 0, 0))),
+    );
+    return weld(parts);
+  }
   // The bone plane: across the piece's width, facing away from its skin.
-  parts.push(patterned(strip(st, (s, k, out) => out.set(s.x, s.t, s.w * (k ? Math.max(lo, hi) : Math.min(lo, hi))), new Vector3(0, top ? -1 : 1, 0))));
+  parts.push(patterned(strip(st, (s, k, out) => out.set(s.x, s.t, s.w * (k ? Math.max(lo, hi) : Math.min(lo, hi))), away)));
   if (quarter) {
     const side = Math.cos((a + b) / 2) > 0 ? -1 : 1;
     parts.push(patterned(strip(st, (s, k, out) => out.set(s.x, k ? s.t + (top ? 1 : -1) * s.t : s.t, 0), new Vector3(0, 0, side))));
   }
   parts.push(patterned(cap(st[0], a, b, n, new Vector3(-1, 0, 0))), patterned(cap(st[st.length - 1], a, b, n, new Vector3(1, 0, 0))));
   return weld(parts);
+}
+
+/** The belly's hollow (腹腔): open at the neck (x0), closing to a point at the vent (x1). */
+interface Hollow {
+  x0: number;
+  x1: number;
+}
+/** Its middle across the fish, and its half sizes, as parts of the section's. */
+const HOLLOW_MID = 0.5;
+const HOLLOW_WIDE = 0.38;
+const HOLLOW_DEEP = 0.62;
+/** How open the hollow is at a section (1 at the neck, 0 from the vent on). */
+function hollowOpen(s: Sta, h: Hollow): number {
+  return Math.sqrt(Math.min(1, Math.max(0, (h.x1 - s.x) / (h.x1 - h.x0))));
+}
+/** A point of the hollow's rim in a section (angles as the section's own). */
+function hollowZ(s: Sta, h: Hollow, th: number): number {
+  return s.w * (HOLLOW_MID + HOLLOW_WIDE * hollowOpen(s, h) * Math.cos(th));
+}
+function hollowPoint(s: Sta, h: Hollow, th: number, out: Vector3): Vector3 {
+  return out.set(s.x, s.t + s.t * HOLLOW_DEEP * hollowOpen(s, h) * Math.sin(th), hollowZ(s, h, th));
+}
+const hollowLining = new Color('#CFA196');
+const hollowBlood = new Color('#7C2A26');
+/** The hollow's wall over the angles a..b, facing into it: pale lining, the blood line dark along the backbone's side. */
+function hollowWall(st: Sta[], h: Hollow, a: number, b: number, n: number, want: Vector3): BufferGeometry {
+  const rows: Sta[] = [];
+  for (const s of st) {
+    rows.push(s);
+    if (hollowOpen(s, h) <= 0) break;
+  }
+  const pos: number[] = [];
+  const idx: number[] = [];
+  const row = n + 1;
+  rows.forEach((s, i) => {
+    for (let j = 0; j <= n; j++) {
+      hollowPoint(s, h, a + ((b - a) * j) / n, tmpA);
+      pos.push(tmpA.x, tmpA.y, tmpA.z);
+      if (i > 0 && j > 0) {
+        const k = i * row + j;
+        idx.push(k - row - 1, k - 1, k, k - row - 1, k, k - row);
+      }
+    }
+  });
+  const g = orient(indexed(pos, idx), Math.floor(n / 2), want);
+  let k = 0;
+  return paint(g, (_p, _n, out) => {
+    const th = a + ((b - a) * (k++ % row)) / n;
+    return out.copy(hollowLining).lerp(hollowBlood, Math.max(0, -Math.cos(th) - 0.72) / 0.28);
+  });
+}
+/** The front end of a half with the hollow open in it: the ring between the skin and the hollow's rim, facing the head. */
+function hollowCap(s: Sta, h: Hollow, a: number, b: number, n: number): BufferGeometry {
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (let j = 0; j <= n; j++) {
+    const th = a + ((b - a) * j) / n;
+    sect(s, th, tmpA);
+    pos.push(tmpA.x, tmpA.y, tmpA.z);
+    hollowPoint(s, h, th, tmpA);
+    pos.push(tmpA.x, tmpA.y, tmpA.z);
+    if (j > 0) {
+      const k = j * 2;
+      idx.push(k - 2, k - 1, k, k - 1, k + 1, k);
+    }
+  }
+  return orient(indexed(pos, idx), 0, new Vector3(-1, 0, 0));
+}
+
+/** How high an edge of the half lifts at the neck once the blade has gone in by it (seen from the player's eyes: less is lost against the skin), and how much more the whole of it when it is off the bone (m). */
+const FLAP_EDGE = 0.03;
+const FLAP_OFF = 0.012;
+/** How much of an edge's lift is a tilt over the other edge: more, and the far edge dips through the bone's plane on its way to the tail. */
+const FLAP_TILT = 0.4;
+/** What a half remembers of its opening: which way is away from the bone, the bone's plane, its half width, and how far each cut has opened it. */
+interface FlapState {
+  dir: 1 | -1;
+  t: number;
+  w: number;
+  /** The neck's and the tail's x: it stays on the fish at the tail until it is off the bone. */
+  neck: number;
+  tail: number;
+  back: number;
+  belly: number;
+  off: number;
+}
+function flapOf(part: Object3D, dir: 1 | -1, t: number, w: number, neck: number, tail: number): void {
+  part.userData.flap = { dir, t, w, neck, tail, back: 0, belly: 0, off: 0 } satisfies FlapState;
+}
+/**
+ * A half of the fish opened by a cut along the bone: `k` (0..1) is how far
+ * the blade has come (it may go back to 0), `edge` the side it went in by.
+ * The half opens at the neck and stays on the fish at the tail: it tilts up
+ * at that edge, hinged on the other; opened from both, its neck end stands
+ * level over the bone; off the bone all of it rises a little more.
+ * Each cut's share is kept, so the next cut goes on from the last.
+ */
+export function liftFlap(part: Object3D, k: number, edge: Flap['edge']): void {
+  const f = part.userData.flap as FlapState | undefined;
+  if (!f) return;
+  const u = Math.min(1, Math.max(0, k));
+  const open = u * u * (3 - 2 * u);
+  if (edge < 0) f.back = open;
+  else if (edge > 0) f.belly = open;
+  else f.off = open;
+  // Turned about the fish's length (one edge over the other) and about its width (the neck over the tail), on the tail's point in the bone's plane.
+  const roll = (f.dir * (f.back - f.belly) * FLAP_EDGE * FLAP_TILT) / (2 * f.w);
+  const pitch = (-f.dir * (f.back + f.belly) * FLAP_EDGE) / (2 * (f.tail - f.neck));
+  part.rotation.set(roll, 0, pitch);
+  tmpA.set(f.tail, f.t, 0).applyEuler(part.rotation);
+  part.position.set(f.tail - tmpA.x, f.t - tmpA.y + f.dir * f.off * FLAP_OFF, -tmpA.z);
 }
 
 /** A thin fin along one edge (side +1 belly, -1 back) from x0 to x1, in the bone's plane. */
@@ -193,6 +317,62 @@ function fringe(st: Sta[], side: 1 | -1, x0: number, x1: number, width: number, 
   const w = (s: Sta) => width * Math.sin(Math.PI * Math.min(1, Math.max(0, (s.x - x0) / (x1 - x0))) * 0.85 + 0.25);
   const edge = (dy: number) => (s: Sta, k: 0 | 1, out: Vector3) => out.set(s.x, s.t + dy, side * (k ? s.w + w(s) : s.w * 0.9));
   return weld([paint(strip(rows, edge(0.0008), new Vector3(0, 1, 0)), ray), paint(strip(rows, edge(-0.0008), new Vector3(0, -1, 0)), ray)]);
+}
+
+/** The vent (肛門): a small dark dimple on the belly's edge. */
+function ventMark(st: Sta[], x: number): BufferGeometry {
+  const s = at(st, x);
+  return paint(new SphereGeometry(1, seg2(10), seg2(6)).scale(0.0042, 0.0028, 0.0016).translate(x, s.t, s.w), (_p, _n, out) => out.set('#7A3B38'));
+}
+
+/**
+ * The belly's opening along its edge from x0 (the vent, a point) to x1 (the
+ * neck, wide open), just over the skin: dark inside, the cut flesh pale round
+ * it. Its triangles run from x0 on, so that drawing the first of them shows
+ * it opened that far.
+ */
+function bellyMouth(st: Sta[], x0: number, x1: number): BufferGeometry {
+  const LONG = 24;
+  const ROUND = 6;
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (let i = 0; i <= LONG; i++) {
+    const u = i / LONG;
+    const s = at(st, x0 + (x1 - x0) * u);
+    const wide = 0.42 * Math.min(1, u * 2.5) ** 0.7;
+    for (let j = 0; j <= ROUND; j++) {
+      sect(s, ((2 * j) / ROUND - 1) * wide, tmpA, 0.0007);
+      pos.push(tmpA.x, tmpA.y, tmpA.z);
+      if (i > 0 && j > 0) {
+        const k = i * (ROUND + 1) + j;
+        idx.push(k - ROUND - 2, k - 1, k, k - ROUND - 2, k, k - ROUND - 1);
+      }
+    }
+  }
+  const g = orient(indexed(pos, idx), Math.floor(LONG / 2) * (ROUND + 1) + ROUND / 2, new Vector3(0, 0, 1));
+  const inside = new Color('#4A1614');
+  const lip = new Color('#E3C3B6');
+  let k = 0;
+  return paint(g, (_p, _n, out) => out.copy(Math.abs(((k++ % (ROUND + 1)) * 2) / ROUND - 1) > 0.8 ? lip : inside));
+}
+
+/** A fish's guts, about 6 cm long: the liver toward the head, the stomach, the gall, and the gut wound over them. */
+function fishGuts(): BufferGeometry {
+  const lobe = (r: [number, number, number], c: [number, number, number], color: string): BufferGeometry =>
+    paint(new SphereGeometry(1, seg2(12), seg2(8)).scale(...r).translate(...c), (_p, _n, out) => out.set(color));
+  const path: Vector3[] = [];
+  const r: number[] = [];
+  for (let i = 0; i <= 18; i++) {
+    const u = i / 18;
+    path.push(new Vector3(-0.012 + 0.042 * u, 0.0055 + 0.002 * Math.sin(u * 9), 0.002 + 0.0065 * Math.sin(u * 15)));
+    r.push(0.0028 * (1 - 0.35 * u));
+  }
+  return weld([
+    lobe([0.017, 0.0088, 0.011], [-0.014, 0, 0], '#6E2A23'),
+    lobe([0.016, 0.0075, 0.009], [0.01, -0.001, -0.001], '#C79C86'),
+    lobe([0.0055, 0.0045, 0.0045], [-0.002, 0.0055, 0.007], '#6B7038'),
+    paint(taperedTube(path, r, 8, 1), (_p, _n, out) => out.set('#C98672')),
+  ]);
 }
 
 /** A flat outline (x, z points) made 1.6 mm thick, lying in the plane y. */
@@ -286,6 +466,8 @@ interface FilletSpec {
   skin: (u: number, out: Color) => void;
   bones?: { side: 1 | -1; L: number; W: number };
   pins?: number;
+  /** Each saku has its own skin (split first, skinned after: the mid-sized fish's way); one sheet under the whole fillet otherwise. */
+  skinEach?: boolean;
 }
 
 /**
@@ -296,10 +478,15 @@ interface FilletSpec {
 function filletParts(root: Group, f: FilletSpec, materials: Partial<Record<NetaId, Material>>): void {
   const width = f.saku.reduce((sum, s) => sum + s.W, 0);
   const skinZ = f.cz + f.saku.reduce((sum, s) => sum + (s.side * s.W) / 2, 0);
-  const skin = named(new Mesh(skinSheet(f.L + 0.004, width + 0.004, 0.62, f.skin), materials[f.saku[0].neta]!), `Skin${f.id}`, false);
-  skin.geometry.translate(-(f.L + 0.004) / 2, 0, 0);
-  skin.position.set(f.cx, 0, skinZ);
-  root.add(skin);
+  const sheets: Array<[string, number, number, (u: number, out: Color) => void]> = f.skinEach
+    ? f.saku.map((s) => [`Skin${s.name}`, s.W + 0.002, f.cz + (s.side * s.W) / 2, (u: number, out: Color) => f.skin((s.side * s.W) / width + (u * s.W) / width, out)])
+    : [[`Skin${f.id}`, width + 0.004, skinZ, f.skin]];
+  for (const [name, w, z, paintSkin] of sheets) {
+    const skin = named(new Mesh(skinSheet(f.L + 0.004, w, f.skinEach ? 0.8 : 0.62, paintSkin), materials[f.saku[0].neta]!), name, false);
+    skin.geometry.translate(-(f.L + 0.004) / 2, 0, 0);
+    skin.position.set(f.cx, 0, z);
+    root.add(skin);
+  }
   let top = 0;
   for (const s of f.saku) {
     // Its +z side (the pattern's skin side) faces out from the middle line, or in toward it.
@@ -329,7 +516,7 @@ function filletParts(root: Group, f: FilletSpec, materials: Partial<Record<NetaI
 
 /** Names of a fillet's parts (shown when it is lifted). */
 function filletNames(f: FilletSpec): string[] {
-  const out = [`Skin${f.id}`, ...f.saku.map((s) => s.name)];
+  const out = [...(f.skinEach ? f.saku.map((s) => `Skin${s.name}`) : [`Skin${f.id}`]), ...f.saku.map((s) => s.name)];
   if (f.bones) out.push(`Bones${f.id}`);
   for (let k = 0; k < (f.pins ?? 0); k++) out.push(`Pin${f.id}${k}`);
   return out;
@@ -354,6 +541,11 @@ const JACK: Sta[] = [
 ];
 /** The head comes off behind the gill cover. */
 const JACK_GILL = -0.11;
+/** The belly-side fin begins here, and right before it lies the vent (肛門): the belly is opened from there to the head's cut (the owner, 2027-01-01). */
+const JACK_FIN = -0.01;
+const JACK_VENT = JACK_FIN - 0.006;
+/** The chest and belly fins sit just behind it (the saba's are cut off there). */
+const FIN_X = JACK_GILL + 0.022;
 /** Where it is pinched by the tail. */
 const TAIL = 0.14;
 /** The knife's way over a fish with few scales (m). */
@@ -382,9 +574,15 @@ const jackFlank = (p: Vector3, _n: Vector3, out: Color) => jackSkin(p.z / Math.m
  * laid flat, goes in there and along the backbone to the tail: the fillet is
  * off (the owner's way, 2026-12-31; the scutes, ぜいご, are cut through with
  * it). Turned over, the same again; the bone thrown out. Each fillet: belly
- * bones shaved off, pin bones pulled with the tweezers; then at the bar skinned with the
- * knife (the user's shop: mid-sized fish are skinned before the saku), then
- * split into back and belly saku. Four saku, all into the case.
+ * bones shaved off, pin bones pulled with the tweezers (the saba, the aji:
+ * cured whole, the skin on).
+ *
+ * The striped jack, a mid-sized fish, goes the owner's way of 2027-01-01:
+ * the blood line scored before the wash; each fillet taken off in three cuts
+ * (in from the back, in from the belly, off the bone); the two fillets
+ * patted dry with paper; belly bones shaved off; then at the bar split back
+ * from belly along the pin bones (no tweezers) and each saku skinned. Four
+ * saku, all into the case. No collar step (the owner: not needed here).
  */
 function roundFish(o: RoundFish): PrepMaterialLook {
   const root = new Group();
@@ -393,7 +591,11 @@ function roundFish(o: RoundFish): PrepMaterialLook {
   const fish = named(new Group(), 'Fish');
   root.add(fish);
   const head = JACK.filter((s) => s.x <= JACK_GILL + 1e-6);
-  const body = JACK.filter((s) => s.x >= JACK_GILL - 1e-6);
+  // The body's sections, closer together over the belly's hollow (neck to vent).
+  const BELLY: Hollow = { x0: JACK_GILL, x1: JACK_VENT };
+  const body: Sta[] = [];
+  for (let i = 0; i <= 10; i++) body.push(at(JACK, JACK_GILL + ((JACK_VENT - JACK_GILL) * i) / 10));
+  body.push(...JACK.filter((s) => s.x > JACK_VENT + 1e-6));
   const hs = at(JACK, -0.147);
   const headSkin = (p: Vector3, n: Vector3, out: Color) => {
     o.flank(p, n, out).multiplyScalar(p.x > -0.122 && p.x < -0.114 ? 0.72 : p.x < -0.165 ? 0.8 : 1);
@@ -405,8 +607,12 @@ function roundFish(o: RoundFish): PrepMaterialLook {
     [eye(0.0072, new Vector3(0, -1, 0), '#C9B88A'), new Matrix4().makeTranslation(-0.146, hs.t * 0.14, -0.01)],
   ]);
   fish.add(named(new Mesh(headGeo, mat), 'Head'));
-  fish.add(named(new Mesh(bodyPiece(body, 0, Math.PI, o.flank), mat), 'FilletTop'));
-  fish.add(named(new Mesh(bodyPiece(body, Math.PI, Math.PI * 2, o.flank), mat), 'FilletBottom'));
+  const halfTop = named(new Mesh(bodyPiece(body, 0, Math.PI, o.flank, BELLY), mat), 'FilletTop');
+  const halfBottom = named(new Mesh(bodyPiece(body, Math.PI, Math.PI * 2, o.flank, BELLY), mat), 'FilletBottom');
+  const widest = at(JACK, -0.075);
+  flapOf(halfTop, 1, widest.t, widest.w, JACK_GILL, 0.125);
+  flapOf(halfBottom, -1, widest.t, widest.w, JACK_GILL, 0.125);
+  fish.add(halfTop, halfBottom);
   // The bone: the frame between the halves, its spine, the fins and the forked tail.
   const frame: Vector3[] = [];
   const fr: number[] = [];
@@ -415,16 +621,26 @@ function roundFish(o: RoundFish): PrepMaterialLook {
     frame.push(new Vector3(x, s.t, -s.w * 0.12));
     fr.push(0.0034 * Math.min(1, s.w / 0.03));
   }
+  // The flesh left on the bone, out to near the fins: what shows in the gap when a half opens must read as flesh and bone.
+  const FRAME_WIDE = 0.93;
+  const blood = frame.map((v) => new Vector3(v.x, v.y, v.z + 0.0045));
   const plateOutline: Array<[number, number]> = [];
   const jx = (i: number) => JACK_GILL + 0.003 + ((0.127 - JACK_GILL - 0.003) * i) / 16;
-  for (let i = 0; i <= 16; i++) plateOutline.push([jx(i), at(JACK, jx(i)).w * 0.82]);
-  for (let i = 16; i >= 0; i--) plateOutline.push([jx(i), -at(JACK, jx(i)).w * 0.82]);
+  // On the belly's side the frame stops short of the hollow (no bone crosses it).
+  for (let i = 0; i <= 16; i++) {
+    const s = at(JACK, jx(i));
+    plateOutline.push([jx(i), s.x < JACK_VENT ? hollowZ(s, BELLY, Math.PI) - 0.001 : s.w * FRAME_WIDE]);
+  }
+  for (let i = 16; i >= 0; i--) plateOutline.push([jx(i), -at(JACK, jx(i)).w * FRAME_WIDE]);
   const ty = at(JACK, 0.13).t;
   const boneGeo = weld([
-    onBonePlane(plate(plateOutline, 0, '#D8BDB2'), JACK),
+    onBonePlane(plate(plateOutline, 0, '#D9958A'), JACK),
     paint(taperedTube(frame, fr, 8, 1), (_p, _n, out) => out.set('#E9E3DA')),
+    // The blood line (血合い) beside the spine.
+    paint(taperedTube(blood, fr.map((r) => r * 0.62), 6, 1), (_p, _n, out) => out.set('#8A2B28')),
     fringe(JACK, -1, -0.085, 0.118, 0.016, o.fins[0]),
-    fringe(JACK, 1, -0.01, 0.118, 0.013, o.fins[1]),
+    fringe(JACK, 1, JACK_FIN, 0.118, 0.013, o.fins[1]),
+    ventMark(JACK, JACK_VENT),
     plate(
       [
         [0.126, -0.008],
@@ -442,11 +658,24 @@ function roundFish(o: RoundFish): PrepMaterialLook {
     ),
   ]);
   fish.add(named(new Mesh(boneGeo, mat), 'Bone'));
+  // The belly's opening, from the vent to the neck, and the guts that swell out of it as it opens.
+  fish.add(named(new Mesh(bellyMouth(JACK, JACK_VENT, JACK_GILL + 0.001), mat), 'Slit', false));
+  if (o.way === 'saba') {
+    // The chest fin lying back on the upper flank, the belly fin at the belly's edge: cut off before the head.
+    const fs = at(JACK, FIN_X);
+    const finsGeo = weld([
+      plate([[FIN_X - 0.012, 0.01], [FIN_X + 0.03, 0.004], [FIN_X + 0.034, 0.016], [FIN_X - 0.008, 0.022]], fs.t * 2 + 0.0024, o.fins[1]),
+      plate([[FIN_X - 0.008, fs.w * 0.9], [FIN_X + 0.024, fs.w * 0.94], [FIN_X + 0.03, fs.w + 0.012], [FIN_X, fs.w + 0.008]], fs.t, o.fins[1]),
+    ]);
+    fish.add(named(new Mesh(finsGeo, mat), 'Fins'));
+  }
   const gs = at(JACK, -0.075);
-  const guts = new SphereGeometry(1, seg2(12), seg2(8)).scale(0.03, 0.011, 0.013);
-  const gutsGeo = paint(guts, (p, _n, out) => out.set(p.x > 0.012 ? '#B79A4E' : '#6E2A23'));
-  fish.add(named(new Mesh(gutsGeo, mat), 'Guts', false));
-  fish.children[fish.children.length - 1].position.set(-0.075, gs.t, gs.w * 0.82);
+  const gutsOut = gs.w + 0.004;
+  // They lie in the hollow from the start: seen in the cut face once the head is off.
+  const gutsIn = gs.w * 0.56;
+  const guts = named(new Mesh(fishGuts(), mat), 'Guts');
+  guts.position.set(-0.075, gs.t, gutsIn);
+  fish.add(guts);
   fish.add(named(new Mesh(shell(body, 0, Math.PI, 14, 0.0012), scalesMaterial()), 'ScalesTop'));
   fish.add(named(new Mesh(shell(body, Math.PI, Math.PI * 2, 14, 0.0012), scalesMaterial()), 'ScalesBottom'));
   // The two fillets as they will lie, flesh up, right of the fish (it lies head left, on the board's left).
@@ -455,6 +684,7 @@ function roundFish(o: RoundFish): PrepMaterialLook {
   const W = 0.026;
   const A: FilletSpec = {
     id: 'A', cx: 0.27, cz: -0.035, L: 0.22, tail: 0.5, skin: skinOf(-1), pins: 4, bones: { side: -1, L: 0.075, W: 0.009 },
+    skinEach: o.way === 'mid',
     saku: [
       { name: 'A1', neta: o.neta, W, H: 0.017, side: 1, skinOut: true },
       { name: 'A2', neta: o.neta, W, H: 0.015, side: -1, skinOut: true },
@@ -462,6 +692,7 @@ function roundFish(o: RoundFish): PrepMaterialLook {
   };
   const B: FilletSpec = {
     id: 'B', cx: 0.27, cz: 0.045, L: 0.22, tail: 0.5, skin: skinOf(1), pins: 4, bones: { side: 1, L: 0.075, W: 0.009 },
+    skinEach: o.way === 'mid',
     saku: [
       { name: 'B1', neta: o.neta, W, H: 0.017, side: -1, skinOut: true },
       { name: 'B2', neta: o.neta, W, H: 0.015, side: 1, skinOut: true },
@@ -471,6 +702,22 @@ function roundFish(o: RoundFish): PrepMaterialLook {
   filletParts(root, B, materials);
   const T = 2 * 0.024;
   const BONE = { y: T / 2, from: 1 } as const;
+  /** The mid-sized fish's way (the striped jack); the small ones, cured whole, keep theirs. */
+  const mid = o.way === 'mid';
+  /** The long way up to the fillets: the jack's and the saba's. */
+  const long = !!o.way;
+  const dry = (say: string): PrepStep[] => (long ? [{ kind: 'wipe', say, back: true }] : []);
+  /** Where the blade goes in on a flank (root-local z from the backbone). */
+  const FLANK = 0.062;
+  const edgeCut = (z: number, say: string, open: Flap): PrepStep => ({ kind: 'cut', axis: 'x', at: 0, mid: -0.01, len: 0.24, bone: { ...BONE, z }, open, say, back: true });
+  /** Back from belly along the row of pin bones, which goes with the cut. */
+  const pinSplit = (f: FilletSpec): PrepStep => ({
+    kind: 'cut', axis: 'x', at: f.cz, mid: f.cx, len: f.L, hide: pins(f.id, f.pins ?? 0), say: 'Split along the pin bones: back and belly',
+    shift: f.saku.flatMap((s): Array<[string, number, number]> => [[s.name, 0, s.side * SPLIT], [`Skin${s.name}`, 0, s.side * SPLIT]]),
+  });
+  const sakuSkin = (f: FilletSpec, s: FilletSpec['saku'][number]): PrepStep => ({
+    kind: 'cut', axis: 'x', at: f.cz + s.side * (s.W / 2 + SPLIT), mid: f.cx, len: f.L, low: true, scrap: [`Skin${s.name}`], say: 'Skin the saku with the knife',
+  });
   const steps: PrepStep[] = [
     // At the sink (水洗い): head on the chef's left, belly toward the chef.
     // Few scales on these (the owner, 2026-12-31): a stroke or two takes them off.
@@ -479,24 +726,40 @@ function roundFish(o: RoundFish): PrepMaterialLook {
     { kind: 'turn', at: new Vector3(TAIL, T / 2, 0), lie: 'endOver', say: 'Turn it over: belly toward you', back: true },
     { kind: 'scale', part: 'ScalesBottom', rub: FEW_SCALES, say: 'And the other side', back: true },
     { kind: 'turn', at: new Vector3(-TAIL, T / 2, 0), lie: 'up', say: 'Turn it back: head left, belly toward you', back: true },
+    // The saba: its chest and belly fins come off first.
+    ...(o.way === 'saba' ? [{ kind: 'cut', axis: 'z', at: FIN_X, mid: 0.022, len: 0.09, scrap: ['Fins'], say: 'Cut off the chest and belly fins', back: true } as PrepStep] : []),
     { kind: 'cut', axis: 'z', at: JACK_GILL, mid: 0, len: 0.13, shift: [['Head', -0.03, 0]], scrap: ['Head'], say: 'Off with the head', back: true },
-    { kind: 'cut', axis: 'x', at: 0.045, mid: -0.07, len: 0.08, show: ['Guts'], say: 'Open the belly', back: true },
+    {
+      kind: 'cut', axis: 'x', at: 0.045, mid: (JACK_VENT + JACK_GILL) / 2, len: JACK_VENT - JACK_GILL,
+      slit: { y: gs.t, from: 1, mouth: 'Slit', inside: { part: 'Guts', z: [gutsIn, gutsOut] } }, show: ['Slit', 'Guts'], say: 'Open the belly', back: true,
+    },
     {
       kind: 'pull', netaAt: new Vector3(0.05, T, 0), riceAt: new Vector3(-0.075, gs.t, 0.05), parts: ['Guts'],
       shift: [['Guts', 0, 0.025]], scrap: ['Guts'], say: 'Pull the guts out', back: true,
     },
+    // The mid-sized fish (the owner, 2027-01-01): the blood line along the backbone is scored with the point, so that the brush takes it out.
+    ...(long ? [{ kind: 'cut', axis: 'x', at: 0.045, mid: (JACK_VENT + JACK_GILL) / 2, len: JACK_VENT - JACK_GILL, slit: { y: gs.t, from: 1 }, say: 'Score the blood line: along the backbone', back: true } as PrepStep] : []),
     { kind: 'rinse', at: new Vector3(-0.075, gs.t, 0.045), say: 'Scrub it with the palm brush, under the tap', back: true },
+    // Washed, its wet is taken with paper before the knife goes in (the owner: after the wash and after the filleting, both).
+    ...dry('Pat the fish dry with paper'),
     // Back on its board, and no water from here on (三枚おろし): the neck to the knife hand, the blade flat along the backbone from there to the tail.
     { kind: 'turn', at: new Vector3(TAIL, T / 2, 0), lie: 'endOver', say: 'Over by the tail: neck to your knife hand', back: true },
-    { kind: 'cut', axis: 'x', at: 0, mid: -0.01, len: 0.24, bone: BONE, hide: ['FilletBottom'], show: filletNames(B), say: 'Blade flat along the bone: neck to tail', back: true },
+    // The mid-sized fish: in from the back, in from the belly, then off the bone (belly toward the chef here, the back on the far flank).
+    ...(long ? [edgeCut(-FLANK, 'In from the back: along the bone, neck to tail', { part: 'FilletBottom', edge: -1 }), edgeCut(FLANK, 'In from the belly: neck to tail', { part: 'FilletBottom', edge: 1 })] : []),
+    { kind: 'cut', axis: 'x', at: 0, mid: -0.01, len: 0.24, bone: BONE, open: { part: 'FilletBottom', edge: 0 }, hide: ['FilletBottom', 'Slit'], show: filletNames(B), say: long ? 'Off the bone: neck to tail' : 'Blade flat along the bone: neck to tail', back: true },
     { kind: 'turn', at: new Vector3(-TAIL, T / 2, 0), lie: 'endUp', say: 'Turn it over: the neck stays there', back: true },
-    { kind: 'cut', axis: 'x', at: 0, mid: -0.01, len: 0.24, bone: BONE, hide: ['FilletTop'], show: filletNames(A), scrap: ['Bone'], say: 'And the other side: neck to tail', back: true },
-    // Each fillet: belly bones, pin bones (there too: the owner, 2027-01-01); then to the manaita at the bar: skin, back and belly (cured whole, the skin stays on).
+    // Turned over, the back is toward the chef.
+    ...(long ? [edgeCut(FLANK, 'The other side, in from the back: neck to tail', { part: 'FilletTop', edge: -1 }), edgeCut(-FLANK, 'In from the belly: neck to tail', { part: 'FilletTop', edge: 1 })] : []),
+    { kind: 'cut', axis: 'x', at: 0, mid: -0.01, len: 0.24, bone: BONE, open: { part: 'FilletTop', edge: 0 }, hide: ['FilletTop'], show: filletNames(A), scrap: ['Bone'], say: long ? 'Off the bone: neck to tail' : 'And the other side: neck to tail', back: true },
+    // The two fillets off, their wet is taken with paper before anything else (the owner, 2027-01-01).
+    ...dry('Pat the fillets dry with paper'),
+    // Each fillet: belly bones (beside the sink too: the owner, 2027-01-01). The small fish's pin bones are pulled there with the tweezers, and they are cured whole, the skin on.
     bonesStep(A, true),
     bonesStep(B, true),
-    pinsStep(A, true),
-    pinsStep(B, true),
-    ...(o.cure ? [] : [skinStep(A), skinStep(B), splitStep(A, 'Split into back and belly'), splitStep(B, 'Split into back and belly'), DRY_STEP]),
+    ...(mid
+      ? // At the manaita at the bar: split back from belly along the pin bones (they go with the cut, no tweezers), then each saku skinned.
+        [pinSplit(A), pinSplit(B), ...[A, B].flatMap((f) => f.saku.map((s) => sakuSkin(f, s))), DRY_STEP]
+      : [pinsStep(A, true), pinsStep(B, true)]),
   ];
   return {
     root,
@@ -517,7 +780,7 @@ function roundFish(o: RoundFish): PrepMaterialLook {
 
 /** A whole striped jack: four skinned saku, into the case. */
 export function stripedJack(): PrepMaterialLook {
-  return roundFish({ name: 'StripedJack', neta: 'StripedJack', skin: jackSkin, flank: jackFlank, fins: ['#C9B66C', '#CDB972', '#D2B957'] });
+  return roundFish({ name: 'StripedJack', neta: 'StripedJack', skin: jackSkin, flank: jackFlank, fins: ['#C9B66C', '#CDB972', '#D2B957'], way: 'mid' });
 }
 
 /**
@@ -527,7 +790,7 @@ export function stripedJack(): PrepMaterialLook {
  * to be salted 2-3 hours, then vinegared 30 minutes (src/cure-system.ts).
  */
 export function wholeSaba(): PrepMaterialLook {
-  return roundFish({ name: 'Saba', neta: 'CuredMackerel', flesh: 'Yellowtail', skin: sabaSkin, flank: sabaFlank, fins: ['#4A5C63', '#8A989C', '#3F5058'], cure: true });
+  return roundFish({ name: 'Saba', neta: 'CuredMackerel', flesh: 'Yellowtail', skin: sabaSkin, flank: sabaFlank, fins: ['#4A5C63', '#8A989C', '#3F5058'], cure: true, way: 'saba' });
 }
 
 /**
@@ -560,6 +823,10 @@ function shrink(look: PrepMaterialLook, k: number): PrepMaterialLook {
       s.mid *= k;
       s.len *= k;
       if (s.bone) s.bone = { ...s.bone, y: s.bone.y * k };
+      if (s.slit) {
+        const { inside } = s.slit;
+        s.slit = { ...s.slit, y: s.slit.y * k, inside: inside && { ...inside, z: [inside.z[0] * k, inside.z[1] * k] } };
+      }
     } else if (s.kind === 'pull') {
       s.netaAt.multiplyScalar(k);
       s.riceAt.multiplyScalar(k);
@@ -587,6 +854,14 @@ interface RoundFish {
   fins: [string, string, string];
   /** Its fillets go to be cured whole (skin on) instead of into saku. */
   cure?: boolean;
+  /**
+   * The owner's way for it (2027-01-01). 'mid', a mid-sized fish (the jack):
+   * blood line scored, patted dry after the wash and after the filleting,
+   * three cuts a side, split along the pin bones, each saku skinned. 'saba':
+   * the same up to the fillets, and first its chest and belly fins cut off;
+   * its pin bones are pulled. Left out (the aji): the short way.
+   */
+  way?: 'mid' | 'saba';
   /** Its raw flesh, when unlike the case item's (the saba's is cured there). */
   flesh?: NetaId;
 }
@@ -649,9 +924,11 @@ function skinStep(f: FilletSpec): PrepStep {
   const z = f.cz + f.saku.reduce((sum, s) => sum + (s.side * s.W) / 2, 0);
   return { kind: 'cut', axis: 'x', at: z, mid: f.cx, len: f.L, low: true, scrap: [`Skin${f.id}`], say: 'Skin it with the knife' };
 }
+/** How far each half moves from the middle line when it is split (m). */
+const SPLIT = 0.007;
 /** The cut along its middle line: back from belly, or the engawa off the flounder. */
 function splitStep(f: FilletSpec, say: string): PrepStep {
-  return { kind: 'cut', axis: 'x', at: f.cz, mid: f.cx, len: f.L, shift: f.saku.map((s): [string, number, number] => [s.name, 0, s.side * 0.007]), say };
+  return { kind: 'cut', axis: 'x', at: f.cz, mid: f.cx, len: f.L, shift: f.saku.map((s): [string, number, number] => [s.name, 0, s.side * SPLIT]), say };
 }
 
 // ---------------------------------------------------------------- the flounder (hirame), whole
@@ -921,7 +1198,6 @@ const styrofoam = new MeshStandardMaterial({ color: '#F3F3F0', roughness: 0.92 }
 const ice = new MeshStandardMaterial({ color: '#E3EEF3', roughness: 0.3, metalness: 0.05 });
 const steel = new MeshStandardMaterial({ color: '#C9CDD2', roughness: 0.3, metalness: 0.8 });
 const darkWood = new MeshStandardMaterial({ color: '#6B4A2E', roughness: 0.6 });
-const horn = new MeshStandardMaterial({ color: '#1E1B19', roughness: 0.4 });
 const bristle = new MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.95, vertexColors: true });
 const water = new MeshStandardMaterial({ color: '#BFE3F2', roughness: 0.05, transparent: true, opacity: 0.5, depthWrite: false });
 
@@ -991,28 +1267,6 @@ export function createFishBox(width: number, depth: number, height: number, iceT
   const iceBed = named(new Mesh(bed, ice), 'Ice');
   iceBed.position.set(-(width - 2 * wall) / 2, wall, 0);
   root.add(iceBed);
-  return root;
-}
-
-/** The deba (出刃包丁), like the board's knife: origin at the bolster, the blade along +X, lying flat. */
-export function createDeba(): Group {
-  const root = named(new Group(), 'Deba');
-  const outline = new Shape();
-  outline.moveTo(0, -0.024);
-  outline.lineTo(0.15, -0.024);
-  outline.quadraticCurveTo(0.168, -0.022, 0.172, -0.014);
-  outline.quadraticCurveTo(0.13, 0.012, 0.0, 0.024);
-  outline.lineTo(0, -0.024);
-  const blade = new ExtrudeGeometry(outline, { depth: 0.005, bevelEnabled: false });
-  blade.rotateX(-Math.PI / 2);
-  root.add(named(new Mesh(blade, steel), 'Blade'));
-  const handle = named(new Mesh(new CylinderGeometry(0.012, 0.014, 0.12, seg(10), 1), darkWood), 'Handle');
-  handle.rotation.z = Math.PI / 2;
-  handle.position.set(-0.07, 0.006, 0.0);
-  const bolster = named(new Mesh(new CylinderGeometry(0.013, 0.013, 0.012, seg(10), 1), horn), 'Bolster');
-  bolster.rotation.z = Math.PI / 2;
-  bolster.position.set(-0.006, 0.006, 0);
-  root.add(handle, bolster);
   return root;
 }
 

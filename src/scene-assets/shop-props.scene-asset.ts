@@ -16,6 +16,7 @@ import {
   SphereGeometry,
   TorusGeometry,
 } from '@iwsdk/core';
+import { PAPER_HOLDER_DEPTH, PAPER_HOLDER_HEIGHT, PAPER_HOLDER_WIDTH } from '../layout.js';
 import { boxBatch, type BoxPart, mergeBoxes, mergeGeometries } from './lib/batch.js';
 import { seeded } from './lib/neta-paint.js';
 import { createOilPot } from './lib/tamago-look.js';
@@ -23,7 +24,7 @@ import { createOilPot } from './lib/tamago-look.js';
 import { seg, seg2 } from './lib/detail.js';
 /**
  * Small shop props for the morning prep and the opening: the trash bin with
- * its lid, the kitchen-paper box, the black dial telephone, the food shelf,
+ * its lid, the kitchen paper's holder, the black dial telephone, the food shelf,
  * the shop entrance with its noren, and the office corner's phone shelf,
  * the day's results board (asset id books-board) and staff call buttons.
  * Each origin is at floor (or counter) contact; each front faces -Z unless
@@ -33,7 +34,7 @@ import { seg, seg2 } from './lib/detail.js';
 
 const plasticGrey = new MeshStandardMaterial({ color: '#B9BDBF', roughness: 0.55 });
 const plasticDark = new MeshStandardMaterial({ color: '#8E9396', roughness: 0.5 });
-const cardboard = new MeshStandardMaterial({ color: '#C9A77A', roughness: 0.9 });
+const hinoki = new MeshStandardMaterial({ color: '#EADBB8', roughness: 0.65 });
 const paperWhite = new MeshStandardMaterial({ color: '#F4F1EA', roughness: 0.95, side: DoubleSide });
 const bakelite = new MeshStandardMaterial({ color: '#141414', roughness: 0.25 });
 const dialCream = new MeshStandardMaterial({ color: '#E8E2D2', roughness: 0.4 });
@@ -103,18 +104,37 @@ export function createTrashBin(): Group {
   return root;
 }
 
-/** A box of kitchen paper with one sheet showing at its slot. Origin: bottom centre. */
-export function createPaperBox(): Group {
+/**
+ * The kitchen paper's holder, stuck up beside a knife rack
+ * (src/knife-rack.ts): a flat hinoki case like the rack's, its front cut low
+ * so that the white sheets show, one of them standing out of its open top.
+ * Origin: the middle of its open top, on its back face; the chef is on +Z.
+ */
+export function createPaperHolder(): Group {
   const root = new Group();
-  root.name = 'PaperBox';
-  const box = new Mesh(mergeBoxes([{ w: 0.2, h: 0.055, d: 0.1, x: 0, y: 0.0275, z: 0 }]), cardboard);
-  box.name = 'Box';
-  const sheet = new Mesh(mergeBoxes([
-    { w: 0.09, h: 0.022, d: 0.002, x: 0, y: 0.066, z: 0, rx: 0.25 },
-    { w: 0.06, h: 0.012, d: 0.002, x: 0.01, y: 0.08, z: -0.004, rx: -0.4, rz: 0.2 },
+  root.name = 'PaperHolder';
+  const W = PAPER_HOLDER_WIDTH;
+  const H = PAPER_HOLDER_HEIGHT;
+  const D = PAPER_HOLDER_DEPTH;
+  const t = 0.006;
+  const front = H * 0.58;
+  const wood = new Mesh(mergeBoxes([
+    { w: W, h: H, d: t, x: 0, y: -H / 2, z: t / 2 },
+    { w: W, h: front, d: t, x: 0, y: -H + front / 2, z: D - t / 2 },
+    { w: t, h: H, d: D - 2 * t, x: -(W - t) / 2, y: -H / 2, z: D / 2 },
+    { w: t, h: H, d: D - 2 * t, x: (W - t) / 2, y: -H / 2, z: D / 2 },
+    { w: W - 2 * t, h: t, d: D - 2 * t, x: 0, y: -H + t / 2, z: D / 2 },
+  ]), hinoki);
+  wood.name = 'Case';
+  const sheets = new Mesh(mergeBoxes([
+    // The stack, just under the open top.
+    { w: W - 2 * t - 0.004, h: H - t - 0.008, d: D - 2 * t - 0.004, x: 0, y: -(H - t + 0.008) / 2, z: D / 2 },
+    // The next sheet, standing out of it, its corner turned over.
+    { w: 0.084, h: 0.042, d: 0.0015, x: 0, y: 0.015, z: D / 2 + 0.002, rx: 0.14 },
+    { w: 0.05, h: 0.016, d: 0.0015, x: 0.012, y: 0.041, z: D / 2 + 0.009, rx: 0.85, rz: 0.12 },
   ]), paperWhite);
-  sheet.name = 'Sheet';
-  root.add(box, sheet);
+  sheets.name = 'Sheets';
+  root.add(wood, sheets);
   return root;
 }
 

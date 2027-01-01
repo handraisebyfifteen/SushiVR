@@ -213,10 +213,14 @@ export const WORKTABLE_X = SINK_UNIT_X - SINK_WIDTH / 2 - BACK_ROW_GAP - WORKTAB
 export const STOVE_X = WORKTABLE_X - WORKTABLE_WIDTH / 2 - BACK_ROW_GAP - RANGE_WIDTH / 2;
 /**
  * Standing at the back row (a step from the stool, in the morning prep): the
- * head over this point, in front of the work table or of the range. From
- * the range the ice box is in reach too, turned round.
+ * head over this point, in front of the range, from where the ice box is in
+ * reach too, turned round; and, close in as the user stands to fillet (the
+ * Quest, 2027-01-01: the middle of their places there is 14 cm from the
+ * counter; 22 cm off the fish was out of reach), before the work table, the
+ * sink and the drainboard.
  */
 export const BACK_SPOT_Z = BACK_ROW_Z - 0.22;
+export const WORK_SPOT_Z = BACK_ROW_Z - 0.16;
 export const TABLE_SPOT_X = WORKTABLE_X;
 export const RANGE_SPOT_X = STOVE_X;
 /** On the work table: the hangiri at the back on the range side, the ohitsu (when brought) at the front by the sink, the awasezu at the front on the range side. */
@@ -235,8 +239,8 @@ export const NET_HOOK_Z = BACK_ROW_Z + 0.02;
  * beside the sink, and never at the bar or over the basin (the owner,
  * 2027-01-01: the つけ場 is not for filleting); the sink is for the one wash
  * after the guts, with a palm brush (たわし). The deba lies on its rest at the
- * board's end, its handle toward the chef; a trash bin stands between the
- * table and the sink. The fish shop's long box stands at the
+ * board's end, its handle toward the chef; a trash bin stands before the
+ * board. The fish shop's long box stands at the
  * sink's foot on the other side (the owner: on the floor; a low stand keeps
  * it in reach), lengthwise in front of the dish cabinet,
  * and the drainboard (the sink's far end, on the chef's left facing it) is
@@ -327,7 +331,9 @@ export const WHETSTONE_SHELF_Z = BACK_ROW_Z + 0.17;
 export const WHETSTONE_TOP = 0.06;
 /** The hand soap, just behind the basin. */
 export const SOAP_Z = BACK_ROW_Z + SINK_FRONT_RIM + SINK_BASIN_DEPTH + 0.035;
-export const SINK_BIN_X = SINK_BASIN_X - 0.32;
+/** The back row's trash bin, right before the fish's board, on the sink's side (the user, 2027-01-01: nearer, a little this side of the board; nobody stumbles over it in VR); for a left-handed chef on the other side, clear of the knife rack and the paper. */
+export const SINK_BIN_X = WORK_BOARD_X + 0.13;
+export const SINK_BIN_LEFT_X = WORK_BOARD_X - 0.13;
 export const SINK_BIN_Z = BACK_ROW_Z - 0.16;
 /** The tweezers (骨抜き) on the board's back row, between the paper box and the wasabi (X from the board's centre). */
 export const TWEEZERS_X = 0.04;
@@ -357,6 +363,8 @@ export const ICE_BOX_Z = MANAITA_Z + 0.03;
 export const TRASH_BIN_X = -0.36;
 export const TRASH_BIN_Z = TSUKEDAI_CHEF_Z + WORK_COUNTER_DEPTH + 0.14;
 export const TRASH_BIN_TOP = 0.42;
+/** A hand may reach this far down into it: let go deep in the bin, a scrap is in it (the Quest, 2027-01-01). */
+export const TRASH_BIN_DEEP = 0.3;
 /**
  * The rice tub (ohitsu) on a low stand at the chef's right, between knee and
  * waist (the user's shop): under the counter, out of the customers' sight,
@@ -420,9 +428,21 @@ export const KNIFE_RACK_BAR: Vec3 = [0.2, WORK_COUNTER_TOP - 0.13, TSUKEDAI_CHEF
 export const KNIFE_RACK_BACK: Vec3 = [WORKTABLE_X - 0.215, SINK_TOP - 0.11, BACK_ROW_Z];
 /** For a left-handed chef, clear of the trash bin. */
 export const KNIFE_RACK_BACK_LEFT_X = WORKTABLE_X + 0.185;
+/**
+ * The kitchen paper (the user, 2027-01-01: off the board, stuck up beside
+ * the knife rack): a flat holder by each rack, on its side toward the chef's
+ * middle, so that nobody turns round for a sheet in the middle of a fish.
+ * Its open top is this much over the rack's, the sheets standing out of it.
+ */
+export const PAPER_HOLDER_WIDTH = 0.12;
+export const PAPER_HOLDER_HEIGHT = 0.15;
+export const PAPER_HOLDER_DEPTH = 0.036;
+export const PAPER_HOLDER_UP = 0.05;
+/** At the bar it hangs on the cold table's door pull, which runs across there: this far out from the counter's edge. */
+export const PAPER_HOLDER_BAR_OUT = 0.03;
+/** Between the middles of a rack and its holder. */
+export const PAPER_HOLDER_FROM_RACK = KNIFE_RACK_WIDTH / 2 + 0.012 + PAPER_HOLDER_WIDTH / 2;
 export const WET_CLOTH_X = 0.575;
-/** The kitchen paper box on the board's back edge, between the nori box and the work. */
-export const PAPER_BOX_X = -0.2;
 /**
  * The office corner (帳場) on the aisle's right end wall (seen from the bar;
  * the left wall seen from the customers), out of the customers' way: the
@@ -477,8 +497,9 @@ export const SCENE_LAYOUT: Record<string, NodeLayout> = {
   'nori-box': { position: [-0.38, MANAITA_TOP, DISH_Z] },
   // Left of centre, toward the chef, where both hands reach it (rolled up at the board's left edge when not in use).
   makisu: { position: [-0.2, MANAITA_TOP, MANAITA_Z + 0.07], station: { width: 0.24, depth: 0.22, height: 0.004 } },
-  'paper-box': { position: [PAPER_BOX_X, MANAITA_TOP, DISH_Z], station: { radius: 0.08, height: 0.06 } },
-  'trash-bin': { position: [TRASH_BIN_X, 0, TRASH_BIN_Z], station: { radius: 0.14, height: TRASH_BIN_TOP } },
+  // The one by the work table's rack is hung by src/prep-cut-system.ts.
+  'paper-box': { position: [KNIFE_RACK_BAR[0] - PAPER_HOLDER_FROM_RACK, KNIFE_RACK_BAR[1] + PAPER_HOLDER_UP, KNIFE_RACK_BAR[2] + PAPER_HOLDER_BAR_OUT], station: { radius: 0.06, height: 0.02 } },
+  'trash-bin': { position: [TRASH_BIN_X, 0, TRASH_BIN_Z], station: { radius: 0.14, height: TRASH_BIN_TOP, below: TRASH_BIN_DEEP } },
   'rice-tub': { position: [RICE_TUB_X, RICE_TUB_TOP, RICE_TUB_Z] },
   // The phone's body, 11 cm out from the wall, on its shelf.
   phone: { position: [END_WALL_X - 0.11, PHONE_SHELF_Y, OFFICE_BACK_Z], station: { radius: 0.12, height: 0.12 } },

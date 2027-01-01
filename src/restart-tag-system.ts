@@ -8,8 +8,9 @@ import { restart } from './stage.js';
 import { stations } from './station-system.js';
 import { Held, StationKind } from './sushi-components.js';
 
-/** The tag: this wide, up to two lines of this height (m). */
-const W = 0.15;
+/** The tag: this wide, up to three lines of this height (m). */
+const W = 0.17;
+const ROWS = 3;
 const ROW_H = 0.045;
 const PX_PER_M = 2600;
 /** From the board's middle: out to the neta hand's side, up over the nori tin, clear of the hands' work. */
@@ -26,11 +27,13 @@ const PAPER = '#F3EDDC';
 const LIT = '#FFE08A';
 const RED = '#A8322A';
 
-type TagRow = 'fit' | 'look' | 'ask' | 'cancel' | 'yes';
-const LABELS: Record<TagRow, string> = { fit: 'Fit the bar to me', look: 'Look ahead…', ask: 'Start again', cancel: 'Keep playing', yes: 'Yes, start again' };
-const CLOSED: readonly TagRow[] = ['fit', 'ask'];
+type TagRow = 'fit' | 'look' | 'ask' | 'cancel' | 'yes' | 'leave' | 'stay' | 'out';
+const LABELS: Record<TagRow, string> = { fit: 'Fit the bar to me', look: 'Look ahead…', ask: 'Start again', cancel: 'Keep playing', yes: 'Yes, start again', leave: 'VRを終わる Leave VR', stay: '続ける Keep playing', out: '終わる Yes, leave' };
+const CLOSED: readonly TagRow[] = ['fit', 'ask', 'leave'];
 /** "Keep playing" comes where the first pinch was, so a second pinch by mistake starts nothing. */
 const ASKING: readonly TagRow[] = ['yes', 'cancel'];
+/** Leaving VR is asked once more too; "keep playing" comes where the first pinch was (the third line). */
+const LEAVING: readonly TagRow[] = ['out', 'stay', 'stay'];
 /** The bar is about to be fitted to the player, who looks from the tag to the bar meanwhile. */
 const FITTING: readonly TagRow[] = ['look'];
 const FIT_SECONDS = 2;
@@ -65,12 +68,12 @@ export class RestartTagSystem extends createSystem({}) {
   init(): void {
     this.canvas = document.createElement('canvas');
     this.canvas.width = Math.round(W * PX_PER_M);
-    this.canvas.height = Math.round(ROW_H * 2 * PX_PER_M);
+    this.canvas.height = Math.round(ROW_H * ROWS * PX_PER_M);
     this.texture = new CanvasTexture(this.canvas);
     this.texture.colorSpace = SRGBColorSpace;
     // Hung from its top edge: closed, only the first line shows.
     const mesh = new Mesh(
-      new PlaneGeometry(W, ROW_H * 2).translate(0, -ROW_H, 0),
+      new PlaneGeometry(W, ROW_H * ROWS).translate(0, (-ROW_H * ROWS) / 2, 0),
       new MeshBasicMaterial({ map: this.texture, transparent: true }),
     );
     mesh.name = 'RestartTagCard';
@@ -127,12 +130,25 @@ export class RestartTagSystem extends createSystem({}) {
       console.log('[Restart] fitting the bar to the player');
       return;
     }
+    if (row === 'leave') {
+      this.rows = LEAVING;
+      this.askLeft = ASK_SECONDS;
+      console.log('[Restart] asked: leave VR?');
+      return;
+    }
+    if (row === 'out') {
+      // The owner (2027-01-01): the headset's own gesture for its menu would not come; this ends the session from inside the game.
+      console.log('[Restart] leaving VR');
+      this.rows = CLOSED;
+      void this.world.session?.end();
+      return;
+    }
     if (row === 'yes') {
       console.log('[Restart] starting again');
       restart();
       return;
     }
-    this.rows = row === 'ask' ? ASKING : CLOSED;
+    this.rows = row === 'ask' ? ASKING : CLOSED; // 'cancel' and 'stay' both go back
     this.askLeft = ASK_SECONDS;
     console.log(`[Restart] ${row === 'ask' ? 'asked: start again?' : 'keep playing'}`);
   }
@@ -160,15 +176,15 @@ export class RestartTagSystem extends createSystem({}) {
     ctx.clearRect(0, 0, w, this.canvas.height);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = 'bold 42px sans-serif';
+    ctx.font = 'bold 40px sans-serif';
     ctx.strokeStyle = '#8C7B5A';
     ctx.lineWidth = 4;
     for (let i = 0; i < this.rows.length; i++) {
       ctx.fillStyle = i === this.hover ? LIT : PAPER;
       ctx.fillRect(0, i * h, w, h);
       ctx.strokeRect(2, i * h + 2, w - 4, h - 4);
-      ctx.fillStyle = this.rows[i] === 'yes' ? RED : INK;
-      ctx.fillText(LABELS[this.rows[i]], w / 2, (i + 0.5) * h);
+      ctx.fillStyle = this.rows[i] === 'yes' || this.rows[i] === 'out' ? RED : INK;
+      ctx.fillText(LABELS[this.rows[i]], w / 2, (i + 0.5) * h, w - 20);
     }
     this.texture.needsUpdate = true;
   }

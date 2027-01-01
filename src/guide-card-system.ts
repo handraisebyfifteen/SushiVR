@@ -16,7 +16,7 @@ import { display } from './display-settings.js';
 import { chef, isAt, type Place } from './game-state.js';
 import { aimOf, guideCardOn, guideProgress, type GuideText, guideText, isWay } from './guide-words.js';
 import { sideX } from './handedness.js';
-import { BACK_SPOT_Z, DRAIN_SPOT_X, RANGE_SPOT_X, SHELF_SPOT_X, SHELF_SPOT_Z, SINK_SPOT_X, TABLE_SPOT_X } from './layout.js';
+import { BACK_SPOT_Z, DRAIN_SPOT_X, RANGE_SPOT_X, SHELF_SPOT_X, SHELF_SPOT_Z, SINK_SPOT_X, TABLE_SPOT_X, WORK_SPOT_Z } from './layout.js';
 import { masterApi } from './master-system.js';
 import { phoneApi } from './phone-system.js';
 import { Customer } from './sushi-components.js';
@@ -73,10 +73,10 @@ const LIT = '#FFD95E';
 
 const SPOTS: Readonly<Record<Place, readonly [number, number]>> = {
   seat: [0, 0],
-  table: [TABLE_SPOT_X, BACK_SPOT_Z],
+  table: [TABLE_SPOT_X, WORK_SPOT_Z],
   range: [RANGE_SPOT_X, BACK_SPOT_Z],
-  sink: [SINK_SPOT_X, BACK_SPOT_Z],
-  drain: [DRAIN_SPOT_X, BACK_SPOT_Z],
+  sink: [SINK_SPOT_X, WORK_SPOT_Z],
+  drain: [DRAIN_SPOT_X, WORK_SPOT_Z],
   shelf: [SHELF_SPOT_X, SHELF_SPOT_Z],
 };
 

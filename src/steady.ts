@@ -1,4 +1,5 @@
 import { Quaternion, Vector3 } from '@iwsdk/core';
+import { TURN_FREE_DEG, TURN_SETTLE_HZ, TURN_THUMB_PER_DEG } from './tuning.js';
 
 /**
  * At rest a steadied thing follows the hand this slowly (`rest`, Hz); it gets
@@ -72,5 +73,44 @@ export class Steady {
     const turning = Math.max(0, this.turn.length() - STILL_TURN);
     this.position.lerp(position, share(this.pace.rest + this.pace.perSpeed * speed, delta));
     this.quaternion.slerp(quaternion, share(this.pace.rest + this.pace.perSpeed * speed * 0.5 + this.pace.perTurn * turning, delta));
+  }
+}
+
+/**
+ * The turn of a closed hand, believed only as far as its thumb bears it out.
+ * Of a fist that points away from it the headset sees the back alone, and it
+ * guesses the wrist's turn: on the Quest (2027-01-01) the knife swung 80
+ * degrees to and fro, twice a second, in a fist that stood still, while the
+ * thumb's tip had not moved two centimetres. A wrist that is truly turned
+ * takes the thumb's tip along.
+ */
+export class BorneTurn {
+  /** The turn last believed, and where the thumb's tip was then (from the wrist). */
+  private readonly from = new Quaternion();
+  private readonly thumb = new Vector3();
+  private started = false;
+
+  reset(): void {
+    this.started = false;
+  }
+
+  /** `thumb`: the thumb's tip from the wrist (world). The turn to go by, into `out`. */
+  read(wrist: Quaternion, thumb: Vector3, delta: number, out: Quaternion): void {
+    if (!this.started) {
+      this.started = true;
+      this.from.copy(wrist);
+      this.thumb.copy(thumb);
+      out.copy(wrist);
+      return;
+    }
+    const turned = (this.from.angleTo(wrist) * 180) / Math.PI;
+    const borne = TURN_FREE_DEG + this.thumb.distanceTo(thumb) / TURN_THUMB_PER_DEG;
+    const believed = turned <= borne;
+    if (believed) out.copy(wrist);
+    else out.slerpQuaternions(this.from, wrist, borne / turned);
+    // What lasts is true after all.
+    const s = share(believed ? TURN_SETTLE_HZ * 3 : TURN_SETTLE_HZ, delta);
+    this.from.slerp(wrist, s);
+    this.thumb.lerp(thumb, s);
   }
 }
